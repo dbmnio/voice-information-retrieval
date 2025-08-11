@@ -75,25 +75,22 @@ async def create_token(request: TokenRequest):
             api_secret=LIVEKIT_API_SECRET
         )
         
-        # Set token properties
-        token.identity = request.identity
-        token.ttl = timedelta(hours=6)  # Token valid for 6 hours
-        
-        # Add metadata if provided
-        if request.metadata:
-            token.metadata = str(request.metadata)
-        
-        # Grant permissions (audio-only for voice assistant)
-        token.add_grant(
-            api.VideoGrant(
+        # Configure the token with identity and grant
+        token = token.with_identity(request.identity)\
+            .with_name(request.identity)\
+            .with_ttl(timedelta(hours=6))\
+            .with_grants(api.VideoGrants(
                 room_join=True,
                 room=request.room_name,
                 can_publish=True,
                 can_subscribe=True,
                 can_publish_data=True,
                 can_update_own_metadata=True
-            )
-        )
+            ))
+        
+        # Add metadata if provided
+        if request.metadata:
+            token = token.with_metadata(str(request.metadata))
         
         # Generate JWT
         jwt_token = token.to_jwt()
