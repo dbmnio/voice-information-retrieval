@@ -1,28 +1,28 @@
-# Simple Python 3.11 image
+# Dockerfile for Airport Operations Voice Agent
 FROM python:3.11-slim
 
-# Set working directory
 WORKDIR /app
 
-# Install system dependencies for audio processing
+# Install system dependencies
 RUN apt-get update && apt-get install -y \
-    gcc \
+    build-essential \
+    ffmpeg \
+    procps \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements first for better caching
+# Copy requirements and install Python dependencies
 COPY requirements.txt .
-
-# Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application files
-COPY main.py .
-COPY index.html .
-COPY debug.html .
+COPY airport_agent.py .
 COPY united_airlines_normalized.db .
 
-# Expose port
-EXPOSE 8000
+# Set environment variables
+ENV PYTHONUNBUFFERED=1
+ENV LIVEKIT_URL=ws://livekit:7880
+ENV LIVEKIT_API_KEY=devkey
+ENV LIVEKIT_API_SECRET=secret
 
-# Run the application
-CMD ["python", "main.py"]
+# Run the agent
+CMD ["python", "airport_agent.py", "start"]

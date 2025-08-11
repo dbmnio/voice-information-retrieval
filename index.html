@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Airport Operations Assistant - Sully</title>
+    <title>Sully - Airport Operations Assistant</title>
+    <script src="https://unpkg.com/livekit-client/dist/livekit-client.umd.min.js"></script>
     <style>
         * {
             margin: 0;
@@ -21,19 +22,17 @@
             align-items: center;
             justify-content: center;
             padding: 20px;
-            overflow: hidden;
         }
         
-        .main-container {
-            width: 100%;
+        .container {
             max-width: 600px;
+            width: 100%;
             text-align: center;
-            position: relative;
         }
         
         .logo {
-            font-size: 4rem;
-            margin-bottom: 10px;
+            font-size: 5rem;
+            margin-bottom: 20px;
             animation: float 3s ease-in-out infinite;
         }
         
@@ -43,554 +42,454 @@
         }
         
         h1 {
-            font-size: 2.5rem;
+            font-size: 3rem;
             font-weight: 300;
             margin-bottom: 10px;
-            letter-spacing: 2px;
+            letter-spacing: 3px;
         }
         
         .subtitle {
-            font-size: 1rem;
+            font-size: 1.2rem;
             opacity: 0.8;
             margin-bottom: 40px;
         }
         
-        .mic-container {
-            position: relative;
-            margin: 40px auto;
-            width: 200px;
-            height: 200px;
-        }
-        
-        .mic-button {
-            width: 180px;
-            height: 180px;
-            border-radius: 50%;
+        .status {
             background: rgba(255, 255, 255, 0.1);
-            border: 3px solid rgba(255, 255, 255, 0.3);
-            color: white;
-            font-size: 4rem;
-            cursor: pointer;
-            transition: all 0.3s ease;
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 30px;
+            min-height: 60px;
             display: flex;
             align-items: center;
             justify-content: center;
-            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
         }
         
-        .mic-button:hover {
+        .status.connected {
+            background: rgba(76, 175, 80, 0.2);
+            border: 1px solid rgba(76, 175, 80, 0.5);
+        }
+        
+        .status.speaking {
+            background: rgba(255, 193, 7, 0.2);
+            border: 1px solid rgba(255, 193, 7, 0.5);
+        }
+        
+        .status.error {
+            background: rgba(244, 67, 54, 0.2);
+            border: 1px solid rgba(244, 67, 54, 0.5);
+        }
+        
+        .connect-button {
             background: rgba(255, 255, 255, 0.2);
-            transform: translate(-50%, -50%) scale(1.05);
-        }
-        
-        .mic-button.listening {
-            background: rgba(76, 175, 80, 0.3);
-            border-color: #4CAF50;
-            animation: pulse-listen 1.5s ease-in-out infinite;
-        }
-        
-        .mic-button.processing {
-            background: rgba(255, 193, 7, 0.3);
-            border-color: #FFC107;
-            animation: pulse-process 1s ease-in-out infinite;
-        }
-        
-        @keyframes pulse-listen {
-            0% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.7); }
-            70% { box-shadow: 0 0 0 30px rgba(76, 175, 80, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0); }
-        }
-        
-        @keyframes pulse-process {
-            0% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.7); }
-            70% { box-shadow: 0 0 0 30px rgba(255, 193, 7, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0); }
-        }
-        
-        .ripple {
-            position: absolute;
-            width: 180px;
-            height: 180px;
-            border-radius: 50%;
-            border: 2px solid rgba(255, 255, 255, 0.5);
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            animation: ripple 1.5s ease-out infinite;
-            pointer-events: none;
-        }
-        
-        .ripple:nth-child(2) {
-            animation-delay: 0.3s;
-        }
-        
-        .ripple:nth-child(3) {
-            animation-delay: 0.6s;
-        }
-        
-        @keyframes ripple {
-            0% {
-                transform: translate(-50%, -50%) scale(1);
-                opacity: 1;
-            }
-            100% {
-                transform: translate(-50%, -50%) scale(1.5);
-                opacity: 0;
-            }
-        }
-        
-        .status-text {
-            font-size: 1.2rem;
-            margin: 20px 0;
-            min-height: 30px;
-            transition: all 0.3s ease;
-        }
-        
-        .transcript-container {
-            background: rgba(255, 255, 255, 0.1);
             backdrop-filter: blur(10px);
-            border-radius: 15px;
-            padding: 20px;
-            margin: 20px 0;
-            min-height: 80px;
-            opacity: 0;
-            transform: translateY(20px);
-            transition: all 0.3s ease;
-        }
-        
-        .transcript-container.visible {
-            opacity: 1;
-            transform: translateY(0);
-        }
-        
-        .transcript-label {
-            font-size: 0.9rem;
-            opacity: 0.7;
-            margin-bottom: 10px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-        
-        .transcript-text {
-            font-size: 1.1rem;
-            line-height: 1.5;
-        }
-        
-        .response-container {
-            background: linear-gradient(135deg, rgba(76, 175, 80, 0.1), rgba(76, 175, 80, 0.2));
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(76, 175, 80, 0.3);
-            border-radius: 15px;
-            padding: 20px;
-            margin: 20px 0;
-            min-height: 100px;
-            opacity: 0;
-            transform: translateY(20px);
-            transition: all 0.3s ease;
-        }
-        
-        .response-container.visible {
-            opacity: 1;
-            transform: translateY(0);
-        }
-        
-        .response-label {
-            font-size: 0.9rem;
-            opacity: 0.7;
-            margin-bottom: 10px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #4CAF50;
-        }
-        
-        .response-text {
-            font-size: 1.2rem;
-            line-height: 1.6;
-        }
-        
-        .quick-actions {
-            position: fixed;
-            bottom: 30px;
-            left: 50%;
-            transform: translateX(-50%);
-            display: flex;
-            gap: 15px;
-            flex-wrap: wrap;
-            justify-content: center;
-            max-width: 600px;
-            padding: 0 20px;
-        }
-        
-        .quick-button {
-            padding: 10px 20px;
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.3);
-            border-radius: 25px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
             color: white;
-            font-size: 0.9rem;
+            font-size: 1.2rem;
+            padding: 15px 40px;
+            border-radius: 50px;
             cursor: pointer;
             transition: all 0.3s ease;
-            white-space: nowrap;
+            text-transform: uppercase;
+            letter-spacing: 1px;
         }
         
-        .quick-button:hover {
-            background: rgba(255, 255, 255, 0.2);
+        .connect-button:hover {
+            background: rgba(255, 255, 255, 0.3);
             transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
         }
         
-        .help-text {
-            position: fixed;
-            top: 30px;
-            right: 30px;
-            font-size: 0.9rem;
-            opacity: 0.7;
+        .connect-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
         }
         
-        .help-text a {
-            color: white;
-            text-decoration: none;
-            padding: 8px 16px;
+        .connect-button.connected {
+            background: rgba(76, 175, 80, 0.3);
+            border-color: #4CAF50;
+        }
+        
+        .transcript {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            padding: 20px;
+            margin-top: 30px;
+            min-height: 150px;
+            max-height: 300px;
+            overflow-y: auto;
+            display: none;
+        }
+        
+        .transcript.visible {
+            display: block;
+        }
+        
+        .transcript-entry {
+            margin: 10px 0;
+            padding: 10px;
             background: rgba(255, 255, 255, 0.1);
-            border-radius: 20px;
+            border-radius: 8px;
+            text-align: left;
+        }
+        
+        .transcript-entry.user {
+            background: rgba(33, 150, 243, 0.2);
+            border-left: 3px solid #2196F3;
+        }
+        
+        .transcript-entry.agent {
+            background: rgba(76, 175, 80, 0.2);
+            border-left: 3px solid #4CAF50;
+        }
+        
+        .label {
+            font-size: 0.8rem;
+            opacity: 0.7;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+        }
+        
+        .quick-queries {
+            margin-top: 30px;
+            display: none;
+        }
+        
+        .quick-queries.visible {
+            display: block;
+        }
+        
+        .quick-query {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 0.9rem;
             transition: all 0.3s ease;
-        }
-        
-        .help-text a:hover {
-            background: rgba(255, 255, 255, 0.2);
-        }
-        
-        .loading-dots {
             display: inline-block;
         }
         
-        .loading-dots::after {
-            content: '';
-            animation: dots 1.5s steps(4, end) infinite;
+        .quick-query:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: scale(1.05);
         }
         
-        @keyframes dots {
-            0% { content: ''; }
-            25% { content: '.'; }
-            50% { content: '..'; }
-            75% { content: '...'; }
-            100% { content: ''; }
+        .indicators {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-top: 30px;
+            font-size: 0.9rem;
+            opacity: 0.7;
         }
         
-        @media (max-width: 600px) {
-            h1 {
-                font-size: 2rem;
-            }
-            
-            .mic-button {
-                width: 150px;
-                height: 150px;
-                font-size: 3rem;
-            }
-            
-            .quick-actions {
-                bottom: 20px;
-            }
-            
-            .quick-button {
-                font-size: 0.8rem;
-                padding: 8px 16px;
-            }
+        .indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
         
-        /* Accessibility */
-        .mic-button:focus {
-            outline: 3px solid #4CAF50;
-            outline-offset: 5px;
+        .indicator-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
         }
         
-        .sr-only {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            padding: 0;
-            margin: -1px;
-            overflow: hidden;
-            clip: rect(0, 0, 0, 0);
-            white-space: nowrap;
-            border-width: 0;
+        .indicator-dot.active {
+            background: #4CAF50;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.7; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        
+        .error-message {
+            background: rgba(244, 67, 54, 0.2);
+            border: 1px solid rgba(244, 67, 54, 0.5);
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 20px;
+            display: none;
+        }
+        
+        .error-message.visible {
+            display: block;
         }
     </style>
 </head>
 <body>
-    <div class="help-text">
-        <a href="/debug" target="_blank">Debug Mode</a>
-    </div>
-    
-    <div class="main-container">
+    <div class="container">
         <div class="logo">✈️</div>
         <h1>SULLY</h1>
         <div class="subtitle">Airport Operations Voice Assistant</div>
         
-        <div class="mic-container">
-            <div class="ripple" id="ripple1" style="display: none;"></div>
-            <div class="ripple" id="ripple2" style="display: none;"></div>
-            <div class="ripple" id="ripple3" style="display: none;"></div>
-            <button class="mic-button" id="micButton" onclick="toggleListening()" aria-label="Push to talk">
-                🎙️
-            </button>
+        <div class="status" id="status">
+            <span id="statusText">Click Connect to start</span>
         </div>
         
-        <div class="status-text" id="statusText">Click the microphone or say "Hey Sully"</div>
+        <button class="connect-button" id="connectBtn" onclick="toggleConnection()">
+            Connect
+        </button>
         
-        <div class="transcript-container" id="transcriptContainer">
-            <div class="transcript-label">You said:</div>
-            <div class="transcript-text" id="transcriptText"></div>
+        <div class="transcript" id="transcript"></div>
+        
+        <div class="quick-queries" id="quickQueries">
+            <div class="label">Quick Queries:</div>
+            <span class="quick-query" onclick="speak('What is the status of flight UA2406?')">Flight Status</span>
+            <span class="quick-query" onclick="speak('What equipment is at gate B1?')">Equipment</span>
+            <span class="quick-query" onclick="speak('Who is on shift right now?')">Staff on Duty</span>
+            <span class="quick-query" onclick="speak('Show me upcoming departures')">Departures</span>
         </div>
         
-        <div class="response-container" id="responseContainer">
-            <div class="response-label">Sully says:</div>
-            <div class="response-text" id="responseText"></div>
+        <div class="indicators">
+            <div class="indicator">
+                <div class="indicator-dot" id="micIndicator"></div>
+                <span>Microphone</span>
+            </div>
+            <div class="indicator">
+                <div class="indicator-dot" id="agentIndicator"></div>
+                <span>Agent</span>
+            </div>
         </div>
-    </div>
-    
-    <div class="quick-actions">
-        <button class="quick-button" onclick="quickQuery('What is the status of flight UA2406?')">
-            Flight Status
-        </button>
-        <button class="quick-button" onclick="quickQuery('What gates have available equipment?')">
-            Equipment
-        </button>
-        <button class="quick-button" onclick="quickQuery('Show upcoming departures')">
-            Departures
-        </button>
-        <button class="quick-button" onclick="quickQuery('Who is on shift right now?')">
-            Staff on Duty
-        </button>
+        
+        <div class="error-message" id="errorMessage"></div>
     </div>
     
     <script>
-        let isListening = false;
-        let mediaRecorder = null;
-        let audioStream = null;
-        let recordingChunks = [];
-        let recognitionActive = false;
+        const LivekitClient = window.LivekitClient;
+        let room = null;
+        let connected = false;
+        let localParticipant = null;
         
-        // Simple approach: Click to start/stop recording
-        async function toggleListening() {
-            if (!isListening) {
-                await startListening();
+        // Configuration
+        const TOKEN_SERVER = 'http://localhost:8080';
+        
+        async function toggleConnection() {
+            if (!connected) {
+                await connect();
             } else {
-                await stopListening();
+                await disconnect();
             }
         }
         
-        async function startListening() {
-            try {
-                const micButton = document.getElementById('micButton');
-                const statusText = document.getElementById('statusText');
-                
-                // Request microphone access
-                audioStream = await navigator.mediaDevices.getUserMedia({ 
-                    audio: {
-                        channelCount: 1,
-                        sampleRate: 16000,
-                        echoCancellation: true,
-                        noiseSuppression: true,
-                        autoGainControl: true
-                    } 
-                });
-                
-                // Setup MediaRecorder
-                const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg';
-                mediaRecorder = new MediaRecorder(audioStream, { mimeType });
-                
-                recordingChunks = [];
-                
-                mediaRecorder.ondataavailable = (event) => {
-                    if (event.data.size > 0) {
-                        recordingChunks.push(event.data);
-                    }
-                };
-                
-                mediaRecorder.onstop = async () => {
-                    const audioBlob = new Blob(recordingChunks, { type: mimeType });
-                    await processRecording(audioBlob);
-                };
-                
-                // Start recording
-                mediaRecorder.start();
-                isListening = true;
-                
-                // Update UI
-                micButton.classList.add('listening');
-                statusText.innerHTML = 'Listening<span class="loading-dots"></span>';
-                showRipples(true);
-                
-                // Hide previous results
-                document.getElementById('transcriptContainer').classList.remove('visible');
-                document.getElementById('responseContainer').classList.remove('visible');
-                
-            } catch (error) {
-                console.error('Error starting recording:', error);
-                document.getElementById('statusText').textContent = 'Microphone access denied';
-            }
-        }
-        
-        async function stopListening() {
-            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-                mediaRecorder.stop();
-            }
+        async function connect() {
+            const connectBtn = document.getElementById('connectBtn');
+            const status = document.getElementById('status');
+            const statusText = document.getElementById('statusText');
             
-            if (audioStream) {
-                audioStream.getTracks().forEach(track => track.stop());
-                audioStream = null;
-            }
-            
-            isListening = false;
-            
-            // Update UI
-            const micButton = document.getElementById('micButton');
-            micButton.classList.remove('listening');
-            micButton.classList.add('processing');
-            document.getElementById('statusText').innerHTML = 'Processing<span class="loading-dots"></span>';
-            showRipples(false);
-        }
-        
-        async function processRecording(audioBlob) {
             try {
-                // Convert to base64
-                const reader = new FileReader();
-                reader.readAsDataURL(audioBlob);
+                connectBtn.disabled = true;
+                statusText.textContent = 'Connecting...';
                 
-                reader.onloadend = async () => {
-                    const base64Audio = reader.result.split(',')[1];
-                    
-                    // Send to server for transcription
-                    const response = await fetch('/api/stt', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ audio: base64Audio })
-                    });
-                    
-                    const data = await response.json();
-                    
-                    if (data.transcript) {
-                        // Show transcript
-                        document.getElementById('transcriptText').textContent = data.transcript;
-                        document.getElementById('transcriptContainer').classList.add('visible');
-                        
-                        // Process query
-                        await processQuery(data.transcript);
-                    } else {
-                        resetUI('No speech detected. Try again.');
-                    }
-                };
-            } catch (error) {
-                console.error('Processing error:', error);
-                resetUI('Error processing audio. Please try again.');
-            }
-        }
-        
-        async function processQuery(query) {
-            try {
-                const response = await fetch('/api/nl-query', {
+                // Get token from server
+                const response = await fetch(`${TOKEN_SERVER}/api/token`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ query })
+                    body: JSON.stringify({
+                        identity: `user-${Date.now()}`,
+                        room_name: 'airport-ops'
+                    })
                 });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to get token');
+                }
                 
                 const data = await response.json();
                 
-                if (data.text_response) {
-                    // Show response
-                    document.getElementById('responseText').textContent = data.text_response;
-                    document.getElementById('responseContainer').classList.add('visible');
-                    
-                    // Play audio
-                    if (data.audio) {
-                        playAudioResponse(data.audio);
+                // Create LiveKit room with audio-only configuration
+                room = new LivekitClient.Room({
+                    adaptiveStream: true,
+                    dynacast: true,
+                    audio: true,
+                    video: false
+                });
+                
+                // Set up event handlers
+                room.on('participantConnected', (participant) => {
+                    console.log('Participant connected:', participant.identity);
+                    if (participant.identity.includes('sully') || participant.identity.includes('agent')) {
+                        document.getElementById('agentIndicator').classList.add('active');
+                        addTranscript('agent', 'Agent connected and ready');
                     }
-                    
-                    resetUI('Ask another question');
-                } else {
-                    resetUI('No response available');
-                }
+                });
+                
+                room.on('trackSubscribed', (track, publication, participant) => {
+                    console.log('Track subscribed:', track.kind);
+                    if (track.kind === 'audio') {
+                        // Attach audio track to play agent's voice
+                        const audioElement = track.attach();
+                        document.body.appendChild(audioElement);
+                    }
+                });
+                
+                room.on('trackUnsubscribed', (track) => {
+                    track.detach();
+                });
+                
+                room.on('dataReceived', (payload, participant) => {
+                    // Handle data messages if needed
+                    const message = new TextDecoder().decode(payload);
+                    console.log('Data received:', message);
+                });
+                
+                room.on('disconnected', () => {
+                    console.log('Disconnected from room');
+                    handleDisconnect();
+                });
+                
+                room.on('reconnecting', () => {
+                    statusText.textContent = 'Reconnecting...';
+                });
+                
+                room.on('reconnected', () => {
+                    statusText.textContent = 'Connected - Speak naturally';
+                });
+                
+                // Connect to room
+                await room.connect(data.url, data.token);
+                localParticipant = room.localParticipant;
+                
+                // Enable microphone
+                await localParticipant.setMicrophoneEnabled(true);
+                
+                // Update UI
+                connected = true;
+                connectBtn.textContent = 'Disconnect';
+                connectBtn.classList.add('connected');
+                connectBtn.disabled = false;
+                status.classList.add('connected');
+                statusText.textContent = 'Connected - Speak naturally or say "Hey Sully"';
+                
+                document.getElementById('micIndicator').classList.add('active');
+                document.getElementById('transcript').classList.add('visible');
+                document.getElementById('quickQueries').classList.add('visible');
+                
+                console.log('Connected to room:', data.room);
                 
             } catch (error) {
-                console.error('Query error:', error);
-                resetUI('Error processing query');
+                console.error('Connection error:', error);
+                showError(`Connection failed: ${error.message}`);
+                connectBtn.disabled = false;
+                statusText.textContent = 'Connection failed';
+                status.classList.add('error');
             }
         }
         
-        function playAudioResponse(audioHex) {
-            try {
-                const audioBytes = new Uint8Array(audioHex.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
-                const audioBlob = new Blob([audioBytes], { type: 'audio/mpeg' });
-                const audioUrl = URL.createObjectURL(audioBlob);
-                const audio = new Audio(audioUrl);
-                audio.play();
-            } catch (error) {
-                console.error('Audio playback error:', error);
+        async function disconnect() {
+            if (room) {
+                await room.disconnect();
             }
+            handleDisconnect();
         }
         
-        function resetUI(message) {
-            const micButton = document.getElementById('micButton');
-            micButton.classList.remove('listening', 'processing');
-            document.getElementById('statusText').textContent = message || 'Click the microphone or say "Hey Sully"';
-            showRipples(false);
+        function handleDisconnect() {
+            connected = false;
+            room = null;
+            localParticipant = null;
+            
+            const connectBtn = document.getElementById('connectBtn');
+            const status = document.getElementById('status');
+            const statusText = document.getElementById('statusText');
+            
+            connectBtn.textContent = 'Connect';
+            connectBtn.classList.remove('connected');
+            connectBtn.disabled = false;
+            status.classList.remove('connected');
+            statusText.textContent = 'Disconnected';
+            
+            document.getElementById('micIndicator').classList.remove('active');
+            document.getElementById('agentIndicator').classList.remove('active');
+            document.getElementById('quickQueries').classList.remove('visible');
         }
         
-        function showRipples(show) {
-            const ripples = ['ripple1', 'ripple2', 'ripple3'];
-            ripples.forEach(id => {
-                document.getElementById(id).style.display = show ? 'block' : 'none';
+        function addTranscript(speaker, text) {
+            const transcript = document.getElementById('transcript');
+            const entry = document.createElement('div');
+            entry.className = `transcript-entry ${speaker}`;
+            
+            const label = document.createElement('div');
+            label.className = 'label';
+            label.textContent = speaker === 'user' ? 'You' : 'Sully';
+            
+            const content = document.createElement('div');
+            content.textContent = text;
+            
+            entry.appendChild(label);
+            entry.appendChild(content);
+            transcript.appendChild(entry);
+            
+            // Scroll to bottom
+            transcript.scrollTop = transcript.scrollHeight;
+        }
+        
+        async function speak(text) {
+            if (!connected || !localParticipant) {
+                showError('Please connect first');
+                return;
+            }
+            
+            // Add to transcript
+            addTranscript('user', text);
+            
+            // In a real implementation, you might want to send this as data
+            // For now, the agent will hear it through the microphone
+            console.log('Speaking:', text);
+        }
+        
+        function showError(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.textContent = message;
+            errorDiv.classList.add('visible');
+            
+            setTimeout(() => {
+                errorDiv.classList.remove('visible');
+            }, 5000);
+        }
+        
+        // Set up speech recognition for transcript display (optional)
+        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            
+            recognition.onresult = (event) => {
+                const last = event.results.length - 1;
+                const transcript = event.results[last][0].transcript;
+                
+                if (event.results[last].isFinal) {
+                    addTranscript('user', transcript);
+                }
+            };
+            
+            recognition.onerror = (event) => {
+                console.error('Speech recognition error:', event.error);
+            };
+            
+            // Start recognition when connected
+            room?.on('connected', () => {
+                try {
+                    recognition.start();
+                } catch (e) {
+                    console.log('Recognition already started');
+                }
             });
         }
-        
-        async function quickQuery(query) {
-            // Show the query in transcript
-            document.getElementById('transcriptText').textContent = query;
-            document.getElementById('transcriptContainer').classList.add('visible');
-            
-            // Update UI to processing
-            const micButton = document.getElementById('micButton');
-            micButton.classList.add('processing');
-            document.getElementById('statusText').innerHTML = 'Processing<span class="loading-dots"></span>';
-            
-            // Process the query
-            await processQuery(query);
-        }
-        
-        // Keyboard shortcuts
-        document.addEventListener('keydown', (e) => {
-            if (e.code === 'Space' && !e.repeat) {
-                e.preventDefault();
-                if (!isListening) {
-                    startListening();
-                }
-            }
-        });
-        
-        document.addEventListener('keyup', (e) => {
-            if (e.code === 'Space') {
-                e.preventDefault();
-                if (isListening) {
-                    stopListening();
-                }
-            }
-        });
         
         // Initialize
         window.addEventListener('load', () => {
             console.log('Sully Voice Assistant Ready');
-            
-            // Check for microphone permission
-            navigator.permissions.query({ name: 'microphone' }).then(result => {
-                if (result.state === 'denied') {
-                    document.getElementById('statusText').textContent = 'Microphone access required';
-                }
-            });
+            console.log('LiveKit Client Version:', LivekitClient.version);
         });
     </script>
 </body>

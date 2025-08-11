@@ -1,16 +1,59 @@
-version: '3.8'
-
 services:
-  voice-assistant:
-    build: .
+  # LiveKit Server
+  livekit:
+    image: livekit/livekit-server:latest
     ports:
-      - "8000:8000"
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
     environment:
+      - "LIVEKIT_KEYS=devkey: secret"
+      - LIVEKIT_WEBHOOK_URLS=http://agent:8080/webhook
+      - LIVEKIT_LOG_LEVEL=info
+    command: --dev --bind 0.0.0.0
+    networks:
+      - airport-network
+
+  # Voice Agent Worker
+  agent:
+    build: .
+    depends_on:
+      - livekit
+    environment:
+      - LIVEKIT_URL=ws://livekit:7880
+      - LIVEKIT_API_KEY=devkey
+      - LIVEKIT_API_SECRET=secret
       - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - PYTHONUNBUFFERED=1
     volumes:
-      # Mount the database file for persistence
+      - ./airport_agent.py:/app/airport_agent.py
       - ./united_airlines_normalized.db:/app/united_airlines_normalized.db
-      # Optional: Mount source files for development
-      # - ./main.py:/app/main.py
-      # - ./index.html:/app/index.html
+    networks:
+      - airport-network
     restart: unless-stopped
+
+  # Token Server & Web Interface
+  web:
+    image: python:3.11-slim
+    ports:
+      - "8080:8080"
+    environment:
+      - LIVEKIT_URL=ws://localhost:7880
+      - LIVEKIT_API_KEY=devkey
+      - LIVEKIT_API_SECRET=secret
+    volumes:
+      - ./token_server.py:/app/token_server.py
+      - ./index.html:/app/index.html
+      - ./requirements.txt:/app/requirements.txt
+    working_dir: /app
+    command: >
+      sh -c "pip install --no-cache-dir fastapi uvicorn python-dotenv livekit-api &&
+             python token_server.py"
+    networks:
+      - airport-network
+    depends_on:
+      - livekit
+
+networks:
+  airport-network:
+    driver: bridge
