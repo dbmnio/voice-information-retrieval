@@ -313,6 +313,8 @@
         let isListening = false;
         let recordingChunks = [];
         let recordingInterval = null;
+        let wakeWordDetected = false;
+        let silenceTimer = null;
         
         function addLog(message, type = 'info') {
             const logs = document.getElementById('logs');
@@ -382,7 +384,7 @@
                 // Start continuous recording in 2-second chunks
                 startContinuousRecording();
                 
-                updateStatus('Say "Hey Jarvis" to activate', false, false);
+                updateStatus('Say "Hey Sully" to activate', false, false);
                 document.getElementById('startBtn').disabled = true;
                 document.getElementById('stopBtn').disabled = false;
                 isListening = true;
@@ -401,20 +403,53 @@
             recordingChunks = [];
             mediaRecorder.start();
             
-            // Stop and restart recording every 2 seconds to process chunks
-            recordingInterval = setInterval(() => {
-                if (mediaRecorder && mediaRecorder.state === 'recording') {
-                    mediaRecorder.stop();
+            if (!wakeWordDetected) {
+                // Before wake word: process in 2-second chunks for detection
+                recordingInterval = setInterval(() => {
+                    if (mediaRecorder && mediaRecorder.state === 'recording' && !wakeWordDetected) {
+                        mediaRecorder.stop();
+                        
+                        // Immediately restart recording for continuous capture
+                        setTimeout(() => {
+                            if (isListening && mediaRecorder && !wakeWordDetected) {
+                                recordingChunks = [];
+                                mediaRecorder.start();
+                            }
+                        }, 100);
+                    }
+                }, 2000); // Process every 2 seconds for wake word
+            }
+        }
+        
+        function startUtteranceRecording() {
+            // Clear any existing interval
+            if (recordingInterval) {
+                clearInterval(recordingInterval);
+                recordingInterval = null;
+            }
+            
+            // Stop current recording if active
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+            }
+            
+            // Start fresh recording for the utterance
+            setTimeout(() => {
+                if (mediaRecorder && isListening) {
+                    recordingChunks = [];
+                    mediaRecorder.start();
+                    addLog('Recording your question...', 'info');
                     
-                    // Immediately restart recording for continuous capture
+                    // Set a maximum recording time of 10 seconds
                     setTimeout(() => {
-                        if (isListening && mediaRecorder) {
-                            recordingChunks = [];
-                            mediaRecorder.start();
+                        if (mediaRecorder && mediaRecorder.state === 'recording' && wakeWordDetected) {
+                            addLog('Maximum recording time reached, processing...', 'info');
+                            mediaRecorder.stop();
+                            wakeWordDetected = false;
                         }
-                    }, 100);
+                    }, 10000);
                 }
-            }, 2000); // Process every 2 seconds
+            }, 200);
         }
         
         async function processAudioChunk(audioBlob) {
@@ -436,13 +471,33 @@
                     const data = await response.json();
                     
                     if (data.wake_word_detected) {
-                        addLog('Wake word detected! Jarvis is listening...', 'success');
-                        updateStatus('Jarvis is listening...', true, false);
+                        addLog('Wake word detected! Sully is listening...', 'success');
+                        updateStatus('Sully is listening...', true, false);
                         document.getElementById('transcript').textContent = 'Listening...';
                         document.getElementById('responseBox').classList.remove('visible');
-                    } else if (data.transcript) {
+                        wakeWordDetected = true;
+                        startUtteranceRecording();
+                    } else if (data.transcript && wakeWordDetected) {
+                        // Accumulate the full transcript
                         document.getElementById('transcript').textContent = data.transcript;
                         addLog(`Transcript: ${data.transcript}`, 'info');
+                        
+                        // Process the complete query
+                        updateStatus('Processing your query...', false, true);
+                        
+                        // Send the query for processing
+                        const queryResponse = await fetch('/api/nl-query', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ query: data.transcript })
+                        });
+                        
+                        const result = await queryResponse.json();
+                        handleQueryResponse(result);
+                        
+                        // Reset for next query
+                        wakeWordDetected = false;
+                        setTimeout(() => startContinuousRecording(), 1000);
                     }
                 };
             } catch (error) {
@@ -480,7 +535,7 @@
                 const data = await response.json();
                 
                 addLog('System reset', 'info');
-                updateStatus('Say "Hey Jarvis" to activate', false, false);
+                updateStatus('Say "Hey Sully" to activate', false, false);
                 document.getElementById('transcript').textContent = 'Waiting for audio input...';
                 
                 // Restart recording if it was active
@@ -538,7 +593,7 @@
         
         function simulateWakeWord() {
             addLog('Simulating wake word detection...', 'info');
-            updateStatus('Jarvis is listening...', true, false);
+            updateStatus('Sully is listening...', true, false);
             document.getElementById('transcript').textContent = 'Listening...';
         }
         
@@ -599,12 +654,12 @@
             }
         }
         
-        // WebSocket message handler for voice responses
-        function handleVoiceResponse(data) {
-            if (data.type === 'response') {
-                document.getElementById('responseText').textContent = data.text;
+        // Handle query response
+        function handleQueryResponse(data) {
+            if (data.text_response) {
+                document.getElementById('responseText').textContent = data.text_response;
                 document.getElementById('responseBox').classList.add('visible');
-                addLog(`Jarvis says: ${data.text}`, 'success');
+                addLog(`Sully says: ${data.text_response}`, 'success');
                 
                 // Play audio response
                 if (data.audio) {
@@ -615,7 +670,27 @@
                     audio.play();
                 }
                 
-                updateStatus('Say "Hey Jarvis" to ask another question', false, false);
+                updateStatus('Say "Hey Sully" to ask another question', false, false);
+            }
+        }
+        
+        // WebSocket message handler for voice responses
+        function handleVoiceResponse(data) {
+            if (data.type === 'response') {
+                document.getElementById('responseText').textContent = data.text;
+                document.getElementById('responseBox').classList.add('visible');
+                addLog(`Sully says: ${data.text}`, 'success');
+                
+                // Play audio response
+                if (data.audio) {
+                    const audioBytes = new Uint8Array(data.audio.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
+                    const audioBlob = new Blob([audioBytes], { type: 'audio/mpeg' });
+                    const audioUrl = URL.createObjectURL(audioBlob);
+                    const audio = new Audio(audioUrl);
+                    audio.play();
+                }
+                
+                updateStatus('Say "Hey Sully" to ask another question', false, false);
             } else if (data.type === 'processing') {
                 updateStatus('Processing your query...', false, true);
             }

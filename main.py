@@ -87,7 +87,7 @@ class OpenAISTTManager:
             
             # Check for wake word
             if not self.wake_word_detected:
-                if "jarvis" in transcript.lower() or "hey jarvis" in transcript.lower():
+                if "sully" in transcript.lower() or "hey sully" in transcript.lower():
                     self.wake_word_detected = True
                     logger.info("✅ Wake word detected!")
                     return "wake_word_detected"
