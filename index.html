@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Airport Operations Voice Assistant - Test Interface</title>
+    <title>Airport Operations Voice Assistant - OpenAI</title>
     <style>
         * {
             margin: 0;
@@ -189,11 +189,34 @@
             font-size: 0.9rem;
             background: rgba(156, 39, 176, 0.3);
         }
+        
+        .voice-selector {
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        select {
+            padding: 8px 12px;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            font-size: 1rem;
+        }
+        
+        select option {
+            background: #764ba2;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>🎙️ Airport Voice Assistant</h1>
+        <div class="subtitle" style="text-align: center; margin-bottom: 20px; opacity: 0.8;">
+            Powered by OpenAI Whisper & TTS
+        </div>
         
         <div class="status-bar" id="status">
             <span class="wake-indicator" id="wakeIndicator"></span>
@@ -204,6 +227,18 @@
             <button id="startBtn" onclick="startListening()">Start Listening</button>
             <button id="stopBtn" onclick="stopListening()" disabled>Stop Listening</button>
             <button id="resetBtn" onclick="resetSystem()">Reset</button>
+        </div>
+        
+        <div class="voice-selector">
+            <label>TTS Voice:</label>
+            <select id="voiceSelect">
+                <option value="alloy">Alloy (Default)</option>
+                <option value="echo">Echo</option>
+                <option value="fable">Fable</option>
+                <option value="onyx">Onyx</option>
+                <option value="nova">Nova</option>
+                <option value="shimmer">Shimmer</option>
+            </select>
         </div>
         
         <div class="transcript-box">
@@ -228,11 +263,11 @@
     </div>
     
     <script>
-        let ws = null;
         let mediaRecorder = null;
-        let audioContext = null;
         let audioStream = null;
         let isListening = false;
+        let recordingChunks = [];
+        let recordingInterval = null;
         
         function addLog(message, type = 'info') {
             const logs = document.getElementById('logs');
@@ -273,7 +308,6 @@
                     audio: {
                         channelCount: 1,
                         sampleRate: 16000,
-                        sampleSize: 16,
                         echoCancellation: true,
                         noiseSuppression: true,
                         autoGainControl: true
@@ -282,35 +316,33 @@
                 
                 addLog('Microphone access granted', 'success');
                 
-                audioContext = new AudioContext({ sampleRate: 16000 });
+                // Use MediaRecorder to capture audio in chunks
+                const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg';
+                mediaRecorder = new MediaRecorder(audioStream, { mimeType });
                 
-                ws = new WebSocket('ws://localhost:8000/ws/audio');
-                
-                ws.onopen = () => {
-                    addLog('WebSocket connected', 'success');
-                    updateStatus('Say "Hey Jarvis" to activate', false, false);
-                    setupAudioRecording();
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data.size > 0) {
+                        recordingChunks.push(event.data);
+                    }
                 };
                 
-                ws.onmessage = (event) => {
-                    const data = JSON.parse(event.data);
-                    handleWebSocketMessage(data);
+                mediaRecorder.onstop = async () => {
+                    if (recordingChunks.length > 0) {
+                        const audioBlob = new Blob(recordingChunks, { type: mimeType });
+                        recordingChunks = [];
+                        await processAudioChunk(audioBlob);
+                    }
                 };
                 
-                ws.onerror = (error) => {
-                    addLog(`WebSocket error: ${error}`, 'error');
-                    updateStatus('Connection error', false, false);
-                };
+                // Start continuous recording in 2-second chunks
+                startContinuousRecording();
                 
-                ws.onclose = () => {
-                    addLog('WebSocket disconnected', 'info');
-                    updateStatus('Disconnected', false, false);
-                    stopListening();
-                };
-                
+                updateStatus('Say "Hey Jarvis" to activate', false, false);
                 document.getElementById('startBtn').disabled = true;
                 document.getElementById('stopBtn').disabled = false;
                 isListening = true;
+                
+                addLog('Recording started - listening for wake word', 'success');
                 
             } catch (error) {
                 addLog(`Error starting: ${error.message}`, 'error');
@@ -318,70 +350,71 @@
             }
         }
         
-        function setupAudioRecording() {
-            const source = audioContext.createMediaStreamSource(audioStream);
-            const processor = audioContext.createScriptProcessor(4096, 1, 1);
+        function startContinuousRecording() {
+            if (!mediaRecorder || mediaRecorder.state === 'recording') return;
             
-            source.connect(processor);
-            processor.connect(audioContext.destination);
+            recordingChunks = [];
+            mediaRecorder.start();
             
-            processor.onaudioprocess = (e) => {
-                if (!isListening || ws.readyState !== WebSocket.OPEN) return;
-                
-                const inputData = e.inputBuffer.getChannelData(0);
-                const outputData = new Int16Array(inputData.length);
-                
-                for (let i = 0; i < inputData.length; i++) {
-                    outputData[i] = Math.max(-32768, Math.min(32767, inputData[i] * 32768));
+            // Stop and restart recording every 2 seconds to process chunks
+            recordingInterval = setInterval(() => {
+                if (mediaRecorder && mediaRecorder.state === 'recording') {
+                    mediaRecorder.stop();
+                    
+                    // Immediately restart recording for continuous capture
+                    setTimeout(() => {
+                        if (isListening && mediaRecorder) {
+                            recordingChunks = [];
+                            mediaRecorder.start();
+                        }
+                    }, 100);
                 }
-                
-                ws.send(outputData.buffer);
-            };
-            
-            addLog('Audio recording started', 'success');
+            }, 2000); // Process every 2 seconds
         }
         
-        function handleWebSocketMessage(data) {
-            switch(data.type) {
-                case 'status':
-                    addLog(`Status: ${data.message}`, 'info');
-                    break;
+        async function processAudioChunk(audioBlob) {
+            try {
+                // Convert blob to base64
+                const reader = new FileReader();
+                reader.readAsDataURL(audioBlob);
+                
+                reader.onloadend = async () => {
+                    const base64Audio = reader.result.split(',')[1];
                     
-                case 'wake_word_detected':
-                    addLog('Wake word detected! Jarvis is listening...', 'success');
-                    updateStatus('Jarvis is listening...', true, false);
-                    document.getElementById('transcript').textContent = 'Listening...';
-                    break;
+                    // Send to OpenAI Whisper via our API
+                    const response = await fetch('/api/stt', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ audio: base64Audio })
+                    });
                     
-                case 'transcript':
-                    if (data.text) {
-                        document.getElementById('transcript').textContent = data.text;
-                        if (data.is_final) {
-                            addLog(`Final transcript: ${data.text}`, 'info');
-                        }
+                    const data = await response.json();
+                    
+                    if (data.wake_word_detected) {
+                        addLog('Wake word detected! Jarvis is listening...', 'success');
+                        updateStatus('Jarvis is listening...', true, false);
+                        document.getElementById('transcript').textContent = 'Listening...';
+                    } else if (data.transcript) {
+                        document.getElementById('transcript').textContent = data.transcript;
+                        addLog(`Transcript: ${data.transcript}`, 'info');
                     }
-                    break;
-                    
-                case 'utterance_complete':
-                    addLog(`Complete utterance: ${data.text}`, 'success');
-                    updateStatus('Processing...', false, true);
-                    break;
-                    
-                case 'error':
-                    addLog(`Error: ${data.message}`, 'error');
-                    break;
-                    
-                case 'pong':
-                    console.log('Received pong');
-                    break;
+                };
+            } catch (error) {
+                addLog(`Processing error: ${error.message}`, 'error');
             }
         }
         
         function stopListening() {
             isListening = false;
             
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                ws.close();
+            if (recordingInterval) {
+                clearInterval(recordingInterval);
+                recordingInterval = null;
+            }
+            
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                mediaRecorder = null;
             }
             
             if (audioStream) {
@@ -389,25 +422,28 @@
                 audioStream = null;
             }
             
-            if (audioContext) {
-                audioContext.close();
-                audioContext = null;
-            }
-            
             document.getElementById('startBtn').disabled = false;
             document.getElementById('stopBtn').disabled = true;
             updateStatus('Stopped', false, false);
-            addLog('Listening stopped', 'info');
+            addLog('Recording stopped', 'info');
         }
         
-        function resetSystem() {
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ type: 'reset' }));
+        async function resetSystem() {
+            try {
+                const response = await fetch('/api/reset', { method: 'POST' });
+                const data = await response.json();
+                
                 addLog('System reset', 'info');
                 updateStatus('Say "Hey Jarvis" to activate', false, false);
                 document.getElementById('transcript').textContent = 'Waiting for audio input...';
-            } else {
-                addLog('No active connection to reset', 'error');
+                
+                // Restart recording if it was active
+                if (isListening) {
+                    stopListening();
+                    setTimeout(() => startListening(), 500);
+                }
+            } catch (error) {
+                addLog(`Reset failed: ${error.message}`, 'error');
             }
         }
         
@@ -427,22 +463,27 @@
         
         async function testTTS() {
             try {
-                addLog('Testing TTS...', 'info');
+                const voice = document.getElementById('voiceSelect').value;
+                addLog(`Testing TTS with voice: ${voice}...`, 'info');
+                
                 const response = await fetch('/api/tts', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ text: 'Hello, this is a test of the text to speech system.' })
+                    body: JSON.stringify({ 
+                        text: 'Hello, this is a test of the OpenAI text to speech system.',
+                        voice: voice
+                    })
                 });
                 
-                const data = await response.json();
-                if (data.audio) {
-                    addLog(`TTS successful! Audio size: ${data.audio.length / 2} bytes`, 'success');
+                if (response.ok) {
+                    const audioBlob = await response.blob();
+                    addLog(`TTS successful! Audio size: ${audioBlob.size} bytes`, 'success');
                     
-                    const audioBytes = new Uint8Array(data.audio.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
-                    const audioBlob = new Blob([audioBytes], { type: 'audio/wav' });
                     const audioUrl = URL.createObjectURL(audioBlob);
                     const audio = new Audio(audioUrl);
                     audio.play();
+                } else {
+                    addLog('TTS test failed', 'error');
                 }
             } catch (error) {
                 addLog(`TTS test failed: ${error.message}`, 'error');
@@ -450,15 +491,9 @@
         }
         
         function simulateWakeWord() {
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                addLog('Simulating wake word detection...', 'info');
-                handleWebSocketMessage({
-                    type: 'wake_word_detected',
-                    message: 'Jarvis is listening...'
-                });
-            } else {
-                addLog('No active WebSocket connection', 'error');
-            }
+            addLog('Simulating wake word detection...', 'info');
+            updateStatus('Jarvis is listening...', true, false);
+            document.getElementById('transcript').textContent = 'Listening...';
         }
         
         async function checkHealth() {
@@ -466,21 +501,20 @@
                 addLog('Checking system health...', 'info');
                 const response = await fetch('/health');
                 const data = await response.json();
-                addLog(`Health: ${data.status} | Database: ${data.services.database}`, 'success');
+                addLog(`Health: ${data.status} | STT: ${data.services.stt} | TTS: ${data.services.tts}`, 'success');
                 console.log('Health check:', data);
             } catch (error) {
                 addLog(`Health check failed: ${error.message}`, 'error');
             }
         }
         
-        setInterval(() => {
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ type: 'ping' }));
-            }
-        }, 30000);
-        
         window.addEventListener('load', () => {
-            addLog('System initialized', 'success');
+            addLog('System initialized with OpenAI services', 'success');
+        });
+        
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            stopListening();
         });
     </script>
 </body>

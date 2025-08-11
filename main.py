@@ -3,18 +3,19 @@ import json
 import sqlite3
 import asyncio
 import logging
+import base64
+import io
 from typing import Dict, List, Any, Optional
 from datetime import datetime
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, UploadFile, File
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import aiosqlite
 from dotenv import load_dotenv
-import websockets
-from deepgram import DeepgramClient, LiveTranscriptionEvents, LiveOptions
+from openai import AsyncOpenAI
 import httpx
 
 load_dotenv()
@@ -25,9 +26,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-DEEPGRAM_API_KEY = os.getenv("DEEPGRAM_API_KEY")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
-DATABASE_PATH = "united_airlines_normalized (Gauntlet).db"
+DATABASE_PATH = "united_airlines_normalized.db"
 
 class DatabaseManager:
     def __init__(self, db_path: str):
@@ -57,151 +57,94 @@ class DatabaseManager:
                 logger.info(f"Schema fetched: {len(schema)} characters")
                 return schema
 
-class DeepgramSTTManager:
+class OpenAISTTManager:
     def __init__(self, api_key: str):
-        self.api_key = api_key
-        self.client = DeepgramClient(api_key)
-        self.connection = None
-        self.transcript_buffer = []
-        self.is_listening = False
+        self.client = AsyncOpenAI(api_key=api_key)
+        self.audio_buffer = bytearray()
+        self.is_recording = False
         self.wake_word_detected = False
-        logger.info("DeepgramSTTManager initialized")
+        self.last_transcript = ""
+        logger.info("OpenAISTTManager initialized")
     
-    async def connect(self, websocket: WebSocket):
-        logger.info("Connecting to Deepgram STT")
+    async def transcribe_audio(self, audio_data: bytes) -> Optional[str]:
+        """Transcribe audio using OpenAI Whisper API"""
         try:
-            self.connection = self.client.listen.asynclive.v("1")
+            # Create a file-like object from bytes
+            audio_file = io.BytesIO(audio_data)
+            audio_file.name = "audio.webm"  # Name needed for API
             
-            options = LiveOptions(
-                model="nova-2",
-                language="en-US",
-                smart_format=True,
-                encoding="linear16",
-                sample_rate=16000,
-                channels=1,
-                interim_results=True,
-                utterance_end_ms=1000,
-                vad_events=True,
-                endpointing=300
+            logger.info(f"Sending {len(audio_data)} bytes to Whisper API")
+            
+            response = await self.client.audio.transcriptions.create(
+                model="whisper-1",
+                file=audio_file,
+                language="en",
+                response_format="text"
             )
             
-            def on_message(self, result, **kwargs):
-                transcript = result.channel.alternatives[0].transcript
-                if transcript:
-                    logger.info(f"STT Transcript: {transcript}")
-                    self.transcript_buffer.append(transcript)
-                    
-                    if not self.wake_word_detected:
-                        if "jarvis" in transcript.lower() or "hey jarvis" in transcript.lower():
-                            self.wake_word_detected = True
-                            self.is_listening = True
-                            logger.info("✅ Wake word detected! Now listening...")
-                            asyncio.create_task(websocket.send_json({
-                                "type": "wake_word_detected",
-                                "message": "Jarvis is listening..."
-                            }))
-                    elif self.is_listening:
-                        asyncio.create_task(websocket.send_json({
-                            "type": "transcript",
-                            "text": transcript,
-                            "is_final": result.is_final
-                        }))
+            transcript = response.strip()
+            logger.info(f"Whisper transcript: {transcript}")
             
-            def on_error(self, error, **kwargs):
-                logger.error(f"Deepgram STT error: {error}")
+            # Check for wake word
+            if not self.wake_word_detected:
+                if "jarvis" in transcript.lower() or "hey jarvis" in transcript.lower():
+                    self.wake_word_detected = True
+                    logger.info("✅ Wake word detected!")
+                    return "wake_word_detected"
             
-            def on_utterance_end(self, utterance_end, **kwargs):
-                if self.is_listening and self.transcript_buffer:
-                    full_transcript = " ".join(self.transcript_buffer)
-                    logger.info(f"Utterance complete: {full_transcript}")
-                    self.transcript_buffer = []
-                    asyncio.create_task(websocket.send_json({
-                        "type": "utterance_complete",
-                        "text": full_transcript
-                    }))
-            
-            self.connection.on(LiveTranscriptionEvents.Transcript, on_message)
-            self.connection.on(LiveTranscriptionEvents.Error, on_error)
-            self.connection.on(LiveTranscriptionEvents.UtteranceEnd, on_utterance_end)
-            
-            await self.connection.start(options)
-            logger.info("Deepgram STT connection established")
-            return True
+            return transcript if transcript else None
             
         except Exception as e:
-            logger.error(f"Failed to connect to Deepgram: {e}")
-            return False
+            logger.error(f"Whisper transcription error: {e}")
+            return None
     
-    async def send_audio(self, audio_data: bytes):
-        if self.connection:
-            try:
-                await self.connection.send(audio_data)
-                logger.debug(f"Sent {len(audio_data)} bytes to Deepgram")
-            except Exception as e:
-                logger.error(f"Error sending audio to Deepgram: {e}")
-    
-    async def disconnect(self):
-        if self.connection:
-            try:
-                await self.connection.finish()
-                logger.info("Deepgram STT connection closed")
-            except Exception as e:
-                logger.error(f"Error disconnecting from Deepgram: {e}")
+    def reset(self):
+        """Reset the STT manager state"""
+        self.audio_buffer = bytearray()
+        self.wake_word_detected = False
+        self.is_recording = False
+        logger.info("STT manager reset")
 
-class DeepgramTTSManager:
+class OpenAITTSManager:
     def __init__(self, api_key: str):
-        self.api_key = api_key
-        self.voice = "aura-asteria-en"
-        logger.info("DeepgramTTSManager initialized")
+        self.client = AsyncOpenAI(api_key=api_key)
+        self.voice = "alloy"  # Options: alloy, echo, fable, onyx, nova, shimmer
+        logger.info("OpenAITTSManager initialized")
     
     async def synthesize(self, text: str) -> Optional[bytes]:
+        """Synthesize speech using OpenAI TTS API"""
         logger.info(f"Synthesizing speech for: {text[:50]}...")
         
-        url = "https://api.deepgram.com/v1/speak"
-        headers = {
-            "Authorization": f"Token {self.api_key}",
-            "Content-Type": "application/json"
-        }
-        
-        params = {
-            "model": self.voice,
-            "encoding": "linear16",
-            "sample_rate": 16000
-        }
-        
-        data = {"text": text}
-        
         try:
-            async with httpx.AsyncClient() as client:
-                response = await client.post(
-                    url,
-                    headers=headers,
-                    params=params,
-                    json=data,
-                    timeout=30.0
-                )
-                
-                if response.status_code == 200:
-                    audio_data = response.content
-                    logger.info(f"TTS successful: {len(audio_data)} bytes generated")
-                    return audio_data
-                else:
-                    logger.error(f"TTS error: {response.status_code} - {response.text}")
-                    return None
-                    
+            response = await self.client.audio.speech.create(
+                model="tts-1",  # or "tts-1-hd" for higher quality
+                voice=self.voice,
+                input=text,
+                response_format="mp3"
+            )
+            
+            # Get audio data as bytes
+            audio_data = response.read()
+            logger.info(f"TTS successful: {len(audio_data)} bytes generated")
+            return audio_data
+            
         except Exception as e:
             logger.error(f"TTS synthesis error: {e}")
             return None
 
 class TTSRequest(BaseModel):
     text: str
+    voice: Optional[str] = "alloy"
+
+class STTRequest(BaseModel):
+    audio: str  # Base64 encoded audio
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting up FastAPI application")
     app.state.db = DatabaseManager(DATABASE_PATH)
-    app.state.stt = DeepgramSTTManager(DEEPGRAM_API_KEY)
-    app.state.tts = DeepgramTTSManager(DEEPGRAM_API_KEY)
+    app.state.stt = OpenAISTTManager(OPENAI_API_KEY)
+    app.state.tts = OpenAITTSManager(OPENAI_API_KEY)
     
     try:
         async with aiosqlite.connect(DATABASE_PATH) as db:
@@ -228,8 +171,8 @@ async def health_check():
         "timestamp": datetime.now().isoformat(),
         "services": {
             "database": DATABASE_PATH,
-            "stt": "Deepgram",
-            "tts": "Deepgram"
+            "stt": "OpenAI Whisper",
+            "tts": "OpenAI TTS"
         }
     }
 
@@ -254,13 +197,18 @@ async def execute_query(query: str, params: List[Any] = []):
 @app.post("/api/tts")
 async def text_to_speech(request: TTSRequest):
     try:
+        # Update voice if specified
+        if request.voice:
+            app.state.tts.voice = request.voice
+            
         audio_data = await app.state.tts.synthesize(request.text)
         if audio_data:
-            return JSONResponse(
-                content={
-                    "audio": audio_data.hex(),
-                    "format": "linear16",
-                    "sample_rate": 16000
+            # Return as MP3 audio response
+            return Response(
+                content=audio_data,
+                media_type="audio/mpeg",
+                headers={
+                    "Content-Disposition": "inline; filename=speech.mp3"
                 }
             )
         else:
@@ -269,22 +217,54 @@ async def text_to_speech(request: TTSRequest):
         logger.error(f"TTS endpoint error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+@app.post("/api/stt")
+async def speech_to_text(request: STTRequest):
+    try:
+        # Decode base64 audio
+        audio_data = base64.b64decode(request.audio)
+        logger.info(f"Received {len(audio_data)} bytes for transcription")
+        
+        # Transcribe using Whisper
+        transcript = await app.state.stt.transcribe_audio(audio_data)
+        
+        if transcript == "wake_word_detected":
+            return {
+                "transcript": "",
+                "wake_word_detected": True,
+                "message": "Jarvis is listening..."
+            }
+        elif transcript:
+            return {
+                "transcript": transcript,
+                "wake_word_detected": app.state.stt.wake_word_detected
+            }
+        else:
+            return {
+                "transcript": "",
+                "wake_word_detected": False,
+                "error": "No speech detected"
+            }
+            
+    except Exception as e:
+        logger.error(f"STT endpoint error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/reset")
+async def reset_system():
+    """Reset the STT system state"""
+    app.state.stt.reset()
+    return {"status": "reset", "message": "System reset successfully"}
+
 @app.websocket("/ws/audio")
 async def websocket_audio_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("WebSocket connection accepted")
     
-    stt_manager = DeepgramSTTManager(DEEPGRAM_API_KEY)
+    stt_manager = app.state.stt
+    audio_chunks = []
+    silence_counter = 0
     
     try:
-        connected = await stt_manager.connect(websocket)
-        if not connected:
-            await websocket.send_json({
-                "type": "error",
-                "message": "Failed to connect to Deepgram STT"
-            })
-            return
-        
         await websocket.send_json({
             "type": "status",
             "message": "Connected to voice processing"
@@ -295,19 +275,58 @@ async def websocket_audio_endpoint(websocket: WebSocket):
             
             if "bytes" in data:
                 audio_bytes = data["bytes"]
-                logger.debug(f"Received {len(audio_bytes)} audio bytes from client")
-                await stt_manager.send_audio(audio_bytes)
+                audio_chunks.append(audio_bytes)
+                logger.debug(f"Received audio chunk: {len(audio_bytes)} bytes")
                 
+                # Check for silence or enough audio accumulated (every ~1 second of audio)
+                if len(audio_chunks) >= 20:  # Approximately 1 second at 50ms chunks
+                    # Combine chunks
+                    combined_audio = b''.join(audio_chunks)
+                    audio_chunks = []
+                    
+                    # Process with Whisper
+                    transcript = await stt_manager.transcribe_audio(combined_audio)
+                    
+                    if transcript == "wake_word_detected":
+                        await websocket.send_json({
+                            "type": "wake_word_detected",
+                            "message": "Jarvis is listening..."
+                        })
+                    elif transcript and stt_manager.wake_word_detected:
+                        await websocket.send_json({
+                            "type": "transcript",
+                            "text": transcript,
+                            "is_final": True
+                        })
+                    
             elif "text" in data:
                 message = json.loads(data["text"])
                 
                 if message.get("type") == "ping":
                     await websocket.send_json({"type": "pong"})
                     
+                elif message.get("type") == "audio_data":
+                    # Handle base64 encoded audio
+                    audio_b64 = message.get("audio")
+                    if audio_b64:
+                        audio_bytes = base64.b64decode(audio_b64)
+                        transcript = await stt_manager.transcribe_audio(audio_bytes)
+                        
+                        if transcript == "wake_word_detected":
+                            await websocket.send_json({
+                                "type": "wake_word_detected",
+                                "message": "Jarvis is listening..."
+                            })
+                        elif transcript:
+                            await websocket.send_json({
+                                "type": "transcript",
+                                "text": transcript,
+                                "is_final": True
+                            })
+                    
                 elif message.get("type") == "reset":
-                    stt_manager.wake_word_detected = False
-                    stt_manager.is_listening = False
-                    stt_manager.transcript_buffer = []
+                    stt_manager.reset()
+                    audio_chunks = []
                     logger.info("STT state reset")
                     await websocket.send_json({
                         "type": "status",
@@ -323,7 +342,6 @@ async def websocket_audio_endpoint(websocket: WebSocket):
             "message": str(e)
         })
     finally:
-        await stt_manager.disconnect()
         logger.info("WebSocket connection closed")
 
 if __name__ == "__main__":

@@ -1,0 +1,16 @@
+version: '3.8'
+
+services:
+  voice-assistant:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    volumes:
+      # Mount the database file for persistence
+      - ./united_airlines_normalized.db:/app/united_airlines_normalized.db
+      # Optional: Mount source files for development
+      # - ./main.py:/app/main.py
+      # - ./index.html:/app/index.html
+    restart: unless-stopped

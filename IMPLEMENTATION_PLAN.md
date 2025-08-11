@@ -6,8 +6,8 @@ A simple, focused voice AI assistant for airport operations workers to query fli
 ## Tech Stack (Simplicity-First)
 
 ### Core Components
-1. **Speech-to-Text**: Deepgram STT API (real-time transcription)
-2. **Text-to-Speech**: Deepgram TTS API (Aura voices)
+1. **Speech-to-Text**: OpenAI Whisper API (accurate transcription)
+2. **Text-to-Speech**: OpenAI TTS API (multiple voice options)
 3. **LLM**: OpenAI GPT-4o-mini (lightweight, fast, cost-effective)
 4. **Database**: SQLite (existing united_airlines_normalized.db)
 5. **Framework**: FastAPI (Python) - simple async web server
@@ -202,7 +202,7 @@ def assess_confidence(query_complexity, result_count):
 ├── index.html           # Single page frontend
 ├── requirements.txt     # Python dependencies
 ├── .env                 # API keys
-└── united_airlines_normalized (Gauntlet).db
+└── united_airlines_normalized.db
 ```
 
 ## Dependencies
@@ -218,7 +218,6 @@ websockets==12.0
 
 ## Environment Variables
 ```env
-DEEPGRAM_API_KEY=your_key_here
 OPENAI_API_KEY=your_key_here
 ```
 

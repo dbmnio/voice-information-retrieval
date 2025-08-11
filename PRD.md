@@ -19,7 +19,7 @@ This problem especially effects aviation operations workers, such as  those work
     - *Frontier will provide credit card for any expenses or credits* 
 - Cloud platforms: *up to individual* 
     - *Frontier will provide credit card for any expenses or credits* 
-- **Other specific requirements: use the dataset “united_airlines_normalized  (Gauntlet).db” and should not answer from internet** 
+- **Other specific requirements: use the dataset “united_airlines_normalized.db” and should not answer from internet** 
     - Can use this site (https://inloop.github.io/sqlite-viewer/) to access database 
 
 ## Implementation Details 
