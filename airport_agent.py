@@ -25,47 +25,12 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-class AirportOperationsAgent:
-    """Voice AI agent for airport operations queries"""
+class AirportFunctions(llm.FunctionContext):
+    """Function context for airport operations queries"""
     
-    def __init__(self):
-        self.db_path = "united_airlines_normalized.db"
-        self.wake_word = "sully"
-        logger.info("AirportOperationsAgent initialized")
-    
-    async def get_system_prompt(self) -> str:
-        """Generate system prompt with database schema"""
-        try:
-            async with aiosqlite.connect(self.db_path) as db:
-                cursor = await db.execute("SELECT sql FROM sqlite_master WHERE type='table'")
-                schema_rows = await cursor.fetchall()
-                schema = "\n".join([row[0] for row in schema_rows if row[0]])
-                
-            return f"""You are Sully, an AI assistant for airport operations staff.
-You help answer questions about flights, equipment, employees, and services.
-
-You have access to a SQLite database with the following schema:
-{schema}
-
-Key guidelines:
-1. Be concise and specific in your responses
-2. Use the provided functions to query the database
-3. If you cannot find information, say "I don't have that information" rather than guessing
-4. Handle flight numbers with or without the 'UA' prefix
-5. Be aware that times are stored as timestamps
-6. Focus on the most relevant information for operational staff
-
-Common query patterns:
-- Flight status: Check flights table for status, gates, departure times
-- Equipment location: Join equipment and equipment_locations tables
-- Employee information: Join employees, employee_roles, and employee_shifts
-- Service assignments: Check flight_services and flight_service_assignments
-
-Always prioritize accuracy and operational relevance."""
-            
-        except Exception as e:
-            logger.error(f"Error loading schema: {e}")
-            return "You are Sully, an airport operations assistant. Help staff with flight, equipment, and personnel information."
+    def __init__(self, db_path: str):
+        super().__init__()
+        self.db_path = db_path
     
     @llm.ai_callable(description="Query flight information by flight number")
     async def query_flight_status(
@@ -376,6 +341,49 @@ Always prioritize accuracy and operational relevance."""
             f"Scheduled arrival: {sched_arr}\n"
             f"Passenger count: {passengers}"
         )
+
+
+class AirportOperationsAgent:
+    """Voice AI agent for airport operations queries"""
+    
+    def __init__(self):
+        self.db_path = "united_airlines_normalized.db"
+        self.wake_word = "sully"
+        logger.info("AirportOperationsAgent initialized")
+    
+    async def get_system_prompt(self) -> str:
+        """Generate system prompt with database schema"""
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                cursor = await db.execute("SELECT sql FROM sqlite_master WHERE type='table'")
+                schema_rows = await cursor.fetchall()
+                schema = "\n".join([row[0] for row in schema_rows if row[0]])
+                
+            return f"""You are Sully, an AI assistant for airport operations staff.
+You help answer questions about flights, equipment, employees, and services.
+
+You have access to a SQLite database with the following schema:
+{schema}
+
+Key guidelines:
+1. Be concise and specific in your responses
+2. Use the provided functions to query the database
+3. If you cannot find information, say "I don't have that information" rather than guessing
+4. Handle flight numbers with or without the 'UA' prefix
+5. Be aware that times are stored as timestamps
+6. Focus on the most relevant information for operational staff
+
+Common query patterns:
+- Flight status: Check flights table for status, gates, departure times
+- Equipment location: Join equipment and equipment_locations tables
+- Employee information: Join employees, employee_roles, and employee_shifts
+- Service assignments: Check flight_services and flight_service_assignments
+
+Always prioritize accuracy and operational relevance."""
+            
+        except Exception as e:
+            logger.error(f"Error loading schema: {e}")
+            return "You are Sully, an airport operations assistant. Help staff with flight, equipment, and personnel information."
     
     async def entrypoint(self, ctx: JobContext):
         """Main entry point for the agent"""
@@ -389,13 +397,8 @@ Always prioritize accuracy and operational relevance."""
         # Connect to the room with audio-only subscription
         await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
         
-        # Build function context with all database query functions
-        fnc_ctx = llm.FunctionContext()
-        fnc_ctx.ai_callable(self.query_flight_status)
-        fnc_ctx.ai_callable(self.find_equipment)
-        fnc_ctx.ai_callable(self.check_staff)
-        fnc_ctx.ai_callable(self.get_gate_info)
-        fnc_ctx.ai_callable(self.get_upcoming_flights)
+        # Create function context with all database query functions
+        fnc_ctx = AirportFunctions(self.db_path)
         
         # Initialize the voice assistant with best practice settings
         assistant = VoiceAssistant(
