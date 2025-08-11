@@ -236,7 +236,7 @@
             <span id="statusText">Click Connect to start</span>
         </div>
         
-        <button class="connect-button" id="connectBtn" onclick="toggleConnection()">
+        <button class="connect-button" id="connectBtn">
             Connect
         </button>
         
@@ -244,10 +244,10 @@
         
         <div class="quick-queries" id="quickQueries">
             <div class="label">Quick Queries:</div>
-            <span class="quick-query" onclick="speak('What is the status of flight UA2406?')">Flight Status</span>
-            <span class="quick-query" onclick="speak('What equipment is at gate B1?')">Equipment</span>
-            <span class="quick-query" onclick="speak('Who is on shift right now?')">Staff on Duty</span>
-            <span class="quick-query" onclick="speak('Show me upcoming departures')">Departures</span>
+            <span class="quick-query" data-query="What is the status of flight UA2406?">Flight Status</span>
+            <span class="quick-query" data-query="What equipment is at gate B1?">Equipment</span>
+            <span class="quick-query" data-query="Who is on shift right now?">Staff on Duty</span>
+            <span class="quick-query" data-query="Show me upcoming departures">Departures</span>
         </div>
         
         <div class="indicators">
@@ -265,59 +265,72 @@
     </div>
     
     <script>
-        // Access LiveKit client from the global window object
-        // When using CDN, LiveKit is available as LivekitClient in the global namespace
-        let room = null;
-        let connected = false;
-        let localParticipant = null;
-        
-        // Configuration
-        const TOKEN_SERVER = 'http://localhost:8080';
-        
-        async function toggleConnection() {
-            if (!connected) {
-                await connect();
-            } else {
-                await disconnect();
-            }
-        }
-        
-        async function connect() {
-            const connectBtn = document.getElementById('connectBtn');
-            const status = document.getElementById('status');
-            const statusText = document.getElementById('statusText');
+        // Wait for DOM to be ready
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('DOM loaded, initializing Sully Voice Assistant...');
             
-            try {
-                connectBtn.disabled = true;
-                statusText.textContent = 'Connecting...';
-                
-                // Get token from server
-                const response = await fetch(`${TOKEN_SERVER}/api/token`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        identity: `user-${Date.now()}`,
-                        room_name: 'airport-ops'
-                    })
-                });
-                
-                if (!response.ok) {
-                    throw new Error('Failed to get token');
+            // Global variables
+            let room = null;
+            let connected = false;
+            let localParticipant = null;
+            
+            // Configuration
+            const TOKEN_SERVER = 'http://localhost:8080';
+            
+            // Check if LiveKit is loaded
+            if (typeof LivekitClient === 'undefined') {
+                console.error('LiveKit Client not loaded! Check CDN.');
+                showError('LiveKit library failed to load. Please refresh the page.');
+                return;
+            }
+            
+            console.log('LiveKit Client loaded:', LivekitClient);
+            
+            // Define functions
+            async function toggleConnection() {
+                console.log('Toggle connection clicked, connected:', connected);
+                if (!connected) {
+                    await connect();
+                } else {
+                    await disconnect();
                 }
+            }
+        
+            async function connect() {
+                const connectBtn = document.getElementById('connectBtn');
+                const status = document.getElementById('status');
+                const statusText = document.getElementById('statusText');
                 
-                const data = await response.json();
-                
-                // Create LiveKit room with audio-only configuration
-                if (typeof LivekitClient === 'undefined') {
-                    throw new Error('LiveKit client not loaded. Please refresh the page.');
-                }
-                
-                room = new LivekitClient.Room({
-                    adaptiveStream: true,
-                    dynacast: true,
-                    audio: true,
-                    video: false
-                });
+                try {
+                    connectBtn.disabled = true;
+                    statusText.textContent = 'Connecting...';
+                    
+                    console.log('Fetching token from:', `${TOKEN_SERVER}/api/token`);
+                    
+                    // Get token from server
+                    const response = await fetch(`${TOKEN_SERVER}/api/token`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            identity: `user-${Date.now()}`,
+                            room_name: 'airport-ops'
+                        })
+                    });
+                    
+                    if (!response.ok) {
+                        throw new Error('Failed to get token');
+                    }
+                    
+                    const data = await response.json();
+                    console.log('Token received, connecting to LiveKit...');
+                    
+                    // Create LiveKit room with audio-only configuration
+                    room = new LivekitClient.Room({
+                        adaptiveStream: true,
+                        dynacast: true,
+                        audio: true,
+                        video: false
+                    });
                 
                 // Set up event handlers
                 room.on('participantConnected', (participant) => {
@@ -390,14 +403,14 @@
             }
         }
         
-        async function disconnect() {
-            if (room) {
-                await room.disconnect();
+            async function disconnect() {
+                if (room) {
+                    await room.disconnect();
+                }
+                handleDisconnect();
             }
-            handleDisconnect();
-        }
-        
-        function handleDisconnect() {
+            
+            function handleDisconnect() {
             connected = false;
             room = null;
             localParticipant = null;
@@ -417,7 +430,7 @@
             document.getElementById('quickQueries').classList.remove('visible');
         }
         
-        function addTranscript(speaker, text) {
+            function addTranscript(speaker, text) {
             const transcript = document.getElementById('transcript');
             const entry = document.createElement('div');
             entry.className = `transcript-entry ${speaker}`;
@@ -437,7 +450,7 @@
             transcript.scrollTop = transcript.scrollHeight;
         }
         
-        async function speak(text) {
+            async function speak(text) {
             if (!connected || !localParticipant) {
                 showError('Please connect first');
                 return;
@@ -451,7 +464,7 @@
             console.log('Speaking:', text);
         }
         
-        function showError(message) {
+            function showError(message) {
             const errorDiv = document.getElementById('errorMessage');
             errorDiv.textContent = message;
             errorDiv.classList.add('visible');
@@ -491,18 +504,28 @@
             });
         }
         
-        // Initialize
-        window.addEventListener('load', () => {
-            console.log('Sully Voice Assistant Ready');
-            if (typeof LivekitClient !== 'undefined') {
-                console.log('LiveKit Client loaded successfully');
-                if (LivekitClient.version) {
-                    console.log('LiveKit Client Version:', LivekitClient.version);
-                }
+            // Set up event listeners
+            const connectBtn = document.getElementById('connectBtn');
+            if (connectBtn) {
+                connectBtn.addEventListener('click', toggleConnection);
+                console.log('Connect button listener attached');
             } else {
-                console.error('LiveKit Client not loaded! Check CDN availability.');
+                console.error('Connect button not found!');
             }
-        });
+            
+            // Add event listeners for quick query buttons
+            const quickQueries = document.querySelectorAll('.quick-query');
+            quickQueries.forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const query = e.target.getAttribute('data-query');
+                    if (query) {
+                        speak(query);
+                    }
+                });
+            });
+            
+            console.log('Sully Voice Assistant Ready');
+        }); // End of DOMContentLoaded
     </script>
 </body>
 </html>
