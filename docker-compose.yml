@@ -9,7 +9,6 @@ services:
       - "50000-50100:50000-50100/udp"  # Additional UDP ports for WebRTC
     environment:
       - "LIVEKIT_KEYS=devkey: secret"
-      - LIVEKIT_WEBHOOK_URLS=http://agent:8080/webhook
       - LIVEKIT_LOG_LEVEL=info
       - LIVEKIT_RTC_USE_ICE_LITE=true
       - LIVEKIT_RTC_NODE_IP=127.0.0.1  # Tell LiveKit its public IP

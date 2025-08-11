@@ -88,6 +88,21 @@ async def create_token(request: TokenRequest):
                 can_update_own_metadata=True
             ))
         
+        # Configure room to request an agent when this participant joins
+        # This is the key to triggering agent dispatch in LiveKit
+        from livekit.api import RoomConfiguration, RoomAgentDispatch
+        
+        room_config = RoomConfiguration(
+            agents=[
+                RoomAgentDispatch(
+                    agent_name="",  # Empty means any available agent
+                    metadata="{}"   # Optional metadata for the agent
+                )
+            ]
+        )
+        
+        token = token.with_room_config(room_config)
+        
         # Add metadata if provided
         if request.metadata:
             token = token.with_metadata(str(request.metadata))

@@ -456,7 +456,7 @@ async def entrypoint(ctx: JobContext):
     await agent.entrypoint(ctx)
 
 if __name__ == "__main__":
-    # Run the agent worker
+    # Run the agent worker - minimal configuration as per LiveKit docs
     cli.run_app(
         WorkerOptions(
             entrypoint_fnc=entrypoint
