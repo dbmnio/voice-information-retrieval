@@ -190,6 +190,36 @@
             background: rgba(156, 39, 176, 0.3);
         }
         
+        .response-box {
+            background: rgba(76, 175, 80, 0.1);
+            border: 1px solid rgba(76, 175, 80, 0.3);
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 20px;
+            display: none;
+        }
+        
+        .response-box.visible {
+            display: block;
+        }
+        
+        .response-label {
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #4CAF50;
+        }
+        
+        .test-queries {
+            margin-top: 20px;
+        }
+        
+        .query-button {
+            padding: 8px 12px;
+            font-size: 0.85rem;
+            background: rgba(33, 150, 243, 0.3);
+            margin: 5px;
+        }
+        
         .voice-selector {
             margin-bottom: 20px;
             display: flex;
@@ -246,6 +276,11 @@
             <div class="transcript-text" id="transcript">Waiting for audio input...</div>
         </div>
         
+        <div class="response-box" id="responseBox">
+            <div class="response-label">Jarvis Response:</div>
+            <div class="transcript-text" id="responseText">Processing...</div>
+        </div>
+        
         <div class="log-container">
             <div class="log-title">System Logs</div>
             <div id="logs"></div>
@@ -258,6 +293,16 @@
                 <button class="test-button" onclick="testTTS()">Test TTS</button>
                 <button class="test-button" onclick="simulateWakeWord()">Simulate Wake Word</button>
                 <button class="test-button" onclick="checkHealth()">Health Check</button>
+            </div>
+            
+            <div class="test-queries">
+                <div class="test-title">Test PRD Queries</div>
+                <button class="query-button" onclick="testQuery('What is the status of flight UA2406?')">Flight UA2406 Status</button>
+                <button class="query-button" onclick="testQuery('What push back tractor is assigned to flight UA1214?')">Tractor for UA1214</button>
+                <button class="query-button" onclick="testQuery('Who is the cleaning lead on flight UA2096?')">Cleaning Lead UA2096</button>
+                <button class="query-button" onclick="testQuery('What gate is flight UA1357 at?')">Gate for UA1357</button>
+                <button class="query-button" onclick="testQuery('Show me all flights departing in the next hour')">Upcoming Departures</button>
+                <button class="query-button" onclick="testQuery('What equipment is at gate B1?')">Equipment at Gate B1</button>
             </div>
         </div>
     </div>
@@ -394,6 +439,7 @@
                         addLog('Wake word detected! Jarvis is listening...', 'success');
                         updateStatus('Jarvis is listening...', true, false);
                         document.getElementById('transcript').textContent = 'Listening...';
+                        document.getElementById('responseBox').classList.remove('visible');
                     } else if (data.transcript) {
                         document.getElementById('transcript').textContent = data.transcript;
                         addLog(`Transcript: ${data.transcript}`, 'info');
@@ -505,6 +551,73 @@
                 console.log('Health check:', data);
             } catch (error) {
                 addLog(`Health check failed: ${error.message}`, 'error');
+            }
+        }
+        
+        async function testQuery(query) {
+            try {
+                addLog(`Testing query: ${query}`, 'info');
+                updateStatus('Processing query...', false, true);
+                
+                const response = await fetch('/api/nl-query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: query })
+                });
+                
+                const data = await response.json();
+                
+                if (data.text_response) {
+                    // Show response
+                    document.getElementById('responseText').textContent = data.text_response;
+                    document.getElementById('responseBox').classList.add('visible');
+                    addLog(`Response: ${data.text_response}`, 'success');
+                    
+                    // Play audio if available
+                    if (data.audio) {
+                        const audioBytes = new Uint8Array(data.audio.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
+                        const audioBlob = new Blob([audioBytes], { type: 'audio/mpeg' });
+                        const audioUrl = URL.createObjectURL(audioBlob);
+                        const audio = new Audio(audioUrl);
+                        audio.play();
+                    }
+                    
+                    // Log confidence
+                    addLog(`Confidence: ${data.confidence}`, 'info');
+                    
+                    // Show SQL if available
+                    if (data.query_result && data.query_result.sql) {
+                        console.log('Generated SQL:', data.query_result.sql);
+                    }
+                }
+                
+                updateStatus('Query complete', false, false);
+                
+            } catch (error) {
+                addLog(`Query test failed: ${error.message}`, 'error');
+                updateStatus('Query failed', false, false);
+            }
+        }
+        
+        // WebSocket message handler for voice responses
+        function handleVoiceResponse(data) {
+            if (data.type === 'response') {
+                document.getElementById('responseText').textContent = data.text;
+                document.getElementById('responseBox').classList.add('visible');
+                addLog(`Jarvis says: ${data.text}`, 'success');
+                
+                // Play audio response
+                if (data.audio) {
+                    const audioBytes = new Uint8Array(data.audio.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
+                    const audioBlob = new Blob([audioBytes], { type: 'audio/mpeg' });
+                    const audioUrl = URL.createObjectURL(audioBlob);
+                    const audio = new Audio(audioUrl);
+                    audio.play();
+                }
+                
+                updateStatus('Say "Hey Jarvis" to ask another question', false, false);
+            } else if (data.type === 'processing') {
+                updateStatus('Processing your query...', false, true);
             }
         }
         
