@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Airport Operations Voice Assistant - OpenAI</title>
+    <title>Airport Operations Assistant - Sully</title>
     <style>
         * {
             margin: 0;
@@ -12,133 +12,167 @@
         }
         
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
             color: white;
             min-height: 100vh;
             display: flex;
-            justify-content: center;
+            flex-direction: column;
             align-items: center;
+            justify-content: center;
             padding: 20px;
+            overflow: hidden;
         }
         
-        .container {
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            border-radius: 20px;
-            padding: 40px;
-            max-width: 800px;
+        .main-container {
             width: 100%;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+            max-width: 600px;
+            text-align: center;
+            position: relative;
+        }
+        
+        .logo {
+            font-size: 4rem;
+            margin-bottom: 10px;
+            animation: float 3s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
         }
         
         h1 {
-            text-align: center;
-            margin-bottom: 30px;
             font-size: 2.5rem;
+            font-weight: 300;
+            margin-bottom: 10px;
+            letter-spacing: 2px;
         }
         
-        .status-bar {
-            background: rgba(255, 255, 255, 0.2);
-            border-radius: 10px;
-            padding: 15px;
-            margin-bottom: 20px;
-            text-align: center;
-            font-size: 1.1rem;
-            transition: all 0.3s ease;
+        .subtitle {
+            font-size: 1rem;
+            opacity: 0.8;
+            margin-bottom: 40px;
         }
         
-        .status-bar.listening {
-            background: rgba(76, 175, 80, 0.3);
-            border: 2px solid #4CAF50;
+        .mic-container {
+            position: relative;
+            margin: 40px auto;
+            width: 200px;
+            height: 200px;
         }
         
-        .status-bar.processing {
-            background: rgba(255, 193, 7, 0.3);
-            border: 2px solid #FFC107;
-        }
-        
-        .controls {
-            display: flex;
-            gap: 15px;
-            margin-bottom: 30px;
-        }
-        
-        button {
-            flex: 1;
-            padding: 15px 30px;
-            font-size: 1.1rem;
-            border: none;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.2);
+        .mic-button {
+            width: 180px;
+            height: 180px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            border: 3px solid rgba(255, 255, 255, 0.3);
             color: white;
+            font-size: 4rem;
             cursor: pointer;
             transition: all 0.3s ease;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(10px);
         }
         
-        button:hover {
-            background: rgba(255, 255, 255, 0.3);
-            transform: translateY(-2px);
+        .mic-button:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translate(-50%, -50%) scale(1.05);
         }
         
-        button:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
+        .mic-button.listening {
+            background: rgba(76, 175, 80, 0.3);
+            border-color: #4CAF50;
+            animation: pulse-listen 1.5s ease-in-out infinite;
         }
         
-        button.active {
-            background: #4CAF50;
+        .mic-button.processing {
+            background: rgba(255, 193, 7, 0.3);
+            border-color: #FFC107;
+            animation: pulse-process 1s ease-in-out infinite;
         }
         
-        .log-container {
-            background: rgba(0, 0, 0, 0.3);
-            border-radius: 10px;
-            padding: 20px;
-            max-height: 400px;
-            overflow-y: auto;
+        @keyframes pulse-listen {
+            0% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.7); }
+            70% { box-shadow: 0 0 0 30px rgba(76, 175, 80, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0); }
         }
         
-        .log-title {
-            margin-bottom: 15px;
+        @keyframes pulse-process {
+            0% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.7); }
+            70% { box-shadow: 0 0 0 30px rgba(255, 193, 7, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0); }
+        }
+        
+        .ripple {
+            position: absolute;
+            width: 180px;
+            height: 180px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            animation: ripple 1.5s ease-out infinite;
+            pointer-events: none;
+        }
+        
+        .ripple:nth-child(2) {
+            animation-delay: 0.3s;
+        }
+        
+        .ripple:nth-child(3) {
+            animation-delay: 0.6s;
+        }
+        
+        @keyframes ripple {
+            0% {
+                transform: translate(-50%, -50%) scale(1);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(-50%, -50%) scale(1.5);
+                opacity: 0;
+            }
+        }
+        
+        .status-text {
             font-size: 1.2rem;
-            font-weight: bold;
+            margin: 20px 0;
+            min-height: 30px;
+            transition: all 0.3s ease;
         }
         
-        .log-entry {
-            margin-bottom: 10px;
-            padding: 10px;
+        .transcript-container {
             background: rgba(255, 255, 255, 0.1);
-            border-radius: 5px;
-            font-family: 'Courier New', monospace;
-            font-size: 0.9rem;
-        }
-        
-        .log-entry.error {
-            background: rgba(244, 67, 54, 0.2);
-            border-left: 3px solid #f44336;
-        }
-        
-        .log-entry.success {
-            background: rgba(76, 175, 80, 0.2);
-            border-left: 3px solid #4CAF50;
-        }
-        
-        .log-entry.info {
-            background: rgba(33, 150, 243, 0.2);
-            border-left: 3px solid #2196F3;
-        }
-        
-        .transcript-box {
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
             padding: 20px;
-            margin-bottom: 20px;
-            min-height: 100px;
+            margin: 20px 0;
+            min-height: 80px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s ease;
+        }
+        
+        .transcript-container.visible {
+            opacity: 1;
+            transform: translateY(0);
         }
         
         .transcript-label {
-            font-weight: bold;
+            font-size: 0.9rem;
+            opacity: 0.7;
             margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
         }
         
         .transcript-text {
@@ -146,211 +180,216 @@
             line-height: 1.5;
         }
         
-        .wake-indicator {
-            display: inline-block;
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: #f44336;
-            margin-right: 10px;
-            animation: pulse 2s infinite;
-        }
-        
-        .wake-indicator.active {
-            background: #4CAF50;
-            animation: pulse 1s infinite;
-        }
-        
-        @keyframes pulse {
-            0% { transform: scale(1); opacity: 1; }
-            50% { transform: scale(1.1); opacity: 0.7; }
-            100% { transform: scale(1); opacity: 1; }
-        }
-        
-        .test-controls {
-            margin-top: 30px;
-            padding-top: 30px;
-            border-top: 1px solid rgba(255, 255, 255, 0.2);
-        }
-        
-        .test-title {
-            font-size: 1.3rem;
-            margin-bottom: 15px;
-        }
-        
-        .test-buttons {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 10px;
-        }
-        
-        .test-button {
-            padding: 10px;
-            font-size: 0.9rem;
-            background: rgba(156, 39, 176, 0.3);
-        }
-        
-        .response-box {
-            background: rgba(76, 175, 80, 0.1);
+        .response-container {
+            background: linear-gradient(135deg, rgba(76, 175, 80, 0.1), rgba(76, 175, 80, 0.2));
+            backdrop-filter: blur(10px);
             border: 1px solid rgba(76, 175, 80, 0.3);
-            border-radius: 10px;
-            padding: 15px;
-            margin-top: 20px;
-            display: none;
+            border-radius: 15px;
+            padding: 20px;
+            margin: 20px 0;
+            min-height: 100px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s ease;
         }
         
-        .response-box.visible {
-            display: block;
+        .response-container.visible {
+            opacity: 1;
+            transform: translateY(0);
         }
         
         .response-label {
-            font-weight: bold;
+            font-size: 0.9rem;
+            opacity: 0.7;
             margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
             color: #4CAF50;
         }
         
-        .test-queries {
-            margin-top: 20px;
+        .response-text {
+            font-size: 1.2rem;
+            line-height: 1.6;
         }
         
-        .query-button {
-            padding: 8px 12px;
-            font-size: 0.85rem;
-            background: rgba(33, 150, 243, 0.3);
-            margin: 5px;
-        }
-        
-        .voice-selector {
-            margin-bottom: 20px;
+        .quick-actions {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
             display: flex;
-            align-items: center;
-            gap: 10px;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 600px;
+            padding: 0 20px;
         }
         
-        select {
-            padding: 8px 12px;
-            border-radius: 5px;
-            background: rgba(255, 255, 255, 0.2);
-            color: white;
+        .quick-button {
+            padding: 10px 20px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
             border: 1px solid rgba(255, 255, 255, 0.3);
-            font-size: 1rem;
+            border-radius: 25px;
+            color: white;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            white-space: nowrap;
         }
         
-        select option {
-            background: #764ba2;
+        .quick-button:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+        
+        .help-text {
+            position: fixed;
+            top: 30px;
+            right: 30px;
+            font-size: 0.9rem;
+            opacity: 0.7;
+        }
+        
+        .help-text a {
+            color: white;
+            text-decoration: none;
+            padding: 8px 16px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            transition: all 0.3s ease;
+        }
+        
+        .help-text a:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .loading-dots {
+            display: inline-block;
+        }
+        
+        .loading-dots::after {
+            content: '';
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+        
+        @keyframes dots {
+            0% { content: ''; }
+            25% { content: '.'; }
+            50% { content: '..'; }
+            75% { content: '...'; }
+            100% { content: ''; }
+        }
+        
+        @media (max-width: 600px) {
+            h1 {
+                font-size: 2rem;
+            }
+            
+            .mic-button {
+                width: 150px;
+                height: 150px;
+                font-size: 3rem;
+            }
+            
+            .quick-actions {
+                bottom: 20px;
+            }
+            
+            .quick-button {
+                font-size: 0.8rem;
+                padding: 8px 16px;
+            }
+        }
+        
+        /* Accessibility */
+        .mic-button:focus {
+            outline: 3px solid #4CAF50;
+            outline-offset: 5px;
+        }
+        
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border-width: 0;
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>🎙️ Airport Voice Assistant</h1>
-        <div class="subtitle" style="text-align: center; margin-bottom: 20px; opacity: 0.8;">
-            Powered by OpenAI Whisper & TTS
+    <div class="help-text">
+        <a href="/debug" target="_blank">Debug Mode</a>
+    </div>
+    
+    <div class="main-container">
+        <div class="logo">✈️</div>
+        <h1>SULLY</h1>
+        <div class="subtitle">Airport Operations Voice Assistant</div>
+        
+        <div class="mic-container">
+            <div class="ripple" id="ripple1" style="display: none;"></div>
+            <div class="ripple" id="ripple2" style="display: none;"></div>
+            <div class="ripple" id="ripple3" style="display: none;"></div>
+            <button class="mic-button" id="micButton" onclick="toggleListening()" aria-label="Push to talk">
+                🎙️
+            </button>
         </div>
         
-        <div class="status-bar" id="status">
-            <span class="wake-indicator" id="wakeIndicator"></span>
-            <span id="statusText">Click "Start Listening" to begin</span>
+        <div class="status-text" id="statusText">Click the microphone or say "Hey Sully"</div>
+        
+        <div class="transcript-container" id="transcriptContainer">
+            <div class="transcript-label">You said:</div>
+            <div class="transcript-text" id="transcriptText"></div>
         </div>
         
-        <div class="controls">
-            <button id="startBtn" onclick="startListening()">Start Listening</button>
-            <button id="stopBtn" onclick="stopListening()" disabled>Stop Listening</button>
-            <button id="resetBtn" onclick="resetSystem()">Reset</button>
-        </div>
-        
-        <div class="voice-selector">
-            <label>TTS Voice:</label>
-            <select id="voiceSelect">
-                <option value="alloy">Alloy (Default)</option>
-                <option value="echo">Echo</option>
-                <option value="fable">Fable</option>
-                <option value="onyx">Onyx</option>
-                <option value="nova">Nova</option>
-                <option value="shimmer">Shimmer</option>
-            </select>
-        </div>
-        
-        <div class="transcript-box">
-            <div class="transcript-label">Live Transcript:</div>
-            <div class="transcript-text" id="transcript">Waiting for audio input...</div>
-        </div>
-        
-        <div class="response-box" id="responseBox">
-            <div class="response-label">Jarvis Response:</div>
-            <div class="transcript-text" id="responseText">Processing...</div>
-        </div>
-        
-        <div class="log-container">
-            <div class="log-title">System Logs</div>
-            <div id="logs"></div>
-        </div>
-        
-        <div class="test-controls">
-            <div class="test-title">Test Functions</div>
-            <div class="test-buttons">
-                <button class="test-button" onclick="testDatabaseConnection()">Test Database</button>
-                <button class="test-button" onclick="testTTS()">Test TTS</button>
-                <button class="test-button" onclick="simulateWakeWord()">Simulate Wake Word</button>
-                <button class="test-button" onclick="checkHealth()">Health Check</button>
-            </div>
-            
-            <div class="test-queries">
-                <div class="test-title">Test PRD Queries</div>
-                <button class="query-button" onclick="testQuery('What is the status of flight UA2406?')">Flight UA2406 Status</button>
-                <button class="query-button" onclick="testQuery('What push back tractor is assigned to flight UA1214?')">Tractor for UA1214</button>
-                <button class="query-button" onclick="testQuery('Who is the cleaning lead on flight UA2096?')">Cleaning Lead UA2096</button>
-                <button class="query-button" onclick="testQuery('What gate is flight UA1357 at?')">Gate for UA1357</button>
-                <button class="query-button" onclick="testQuery('Show me all flights departing in the next hour')">Upcoming Departures</button>
-                <button class="query-button" onclick="testQuery('What equipment is at gate B1?')">Equipment at Gate B1</button>
-            </div>
+        <div class="response-container" id="responseContainer">
+            <div class="response-label">Sully says:</div>
+            <div class="response-text" id="responseText"></div>
         </div>
     </div>
     
+    <div class="quick-actions">
+        <button class="quick-button" onclick="quickQuery('What is the status of flight UA2406?')">
+            Flight Status
+        </button>
+        <button class="quick-button" onclick="quickQuery('What gates have available equipment?')">
+            Equipment
+        </button>
+        <button class="quick-button" onclick="quickQuery('Show upcoming departures')">
+            Departures
+        </button>
+        <button class="quick-button" onclick="quickQuery('Who is on shift right now?')">
+            Staff on Duty
+        </button>
+    </div>
+    
     <script>
+        let isListening = false;
         let mediaRecorder = null;
         let audioStream = null;
-        let isListening = false;
         let recordingChunks = [];
-        let recordingInterval = null;
-        let wakeWordDetected = false;
-        let silenceTimer = null;
+        let recognitionActive = false;
         
-        function addLog(message, type = 'info') {
-            const logs = document.getElementById('logs');
-            const entry = document.createElement('div');
-            entry.className = `log-entry ${type}`;
-            const timestamp = new Date().toLocaleTimeString();
-            entry.textContent = `[${timestamp}] ${message}`;
-            logs.insertBefore(entry, logs.firstChild);
-            
-            if (logs.children.length > 50) {
-                logs.removeChild(logs.lastChild);
-            }
-        }
-        
-        function updateStatus(text, isListening = false, isProcessing = false) {
-            const statusBar = document.getElementById('status');
-            const statusText = document.getElementById('statusText');
-            const wakeIndicator = document.getElementById('wakeIndicator');
-            
-            statusText.textContent = text;
-            
-            statusBar.classList.remove('listening', 'processing');
-            wakeIndicator.classList.remove('active');
-            
-            if (isListening) {
-                statusBar.classList.add('listening');
-                wakeIndicator.classList.add('active');
-            } else if (isProcessing) {
-                statusBar.classList.add('processing');
+        // Simple approach: Click to start/stop recording
+        async function toggleListening() {
+            if (!isListening) {
+                await startListening();
+            } else {
+                await stopListening();
             }
         }
         
         async function startListening() {
             try {
-                addLog('Requesting microphone access...', 'info');
+                const micButton = document.getElementById('micButton');
+                const statusText = document.getElementById('statusText');
                 
+                // Request microphone access
                 audioStream = await navigator.mediaDevices.getUserMedia({ 
                     audio: {
                         channelCount: 1,
@@ -361,11 +400,11 @@
                     } 
                 });
                 
-                addLog('Microphone access granted', 'success');
-                
-                // Use MediaRecorder to capture audio in chunks
+                // Setup MediaRecorder
                 const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg';
                 mediaRecorder = new MediaRecorder(audioStream, { mimeType });
+                
+                recordingChunks = [];
                 
                 mediaRecorder.ondataavailable = (event) => {
                     if (event.data.size > 0) {
@@ -374,94 +413,59 @@
                 };
                 
                 mediaRecorder.onstop = async () => {
-                    if (recordingChunks.length > 0) {
-                        const audioBlob = new Blob(recordingChunks, { type: mimeType });
-                        recordingChunks = [];
-                        await processAudioChunk(audioBlob);
-                    }
+                    const audioBlob = new Blob(recordingChunks, { type: mimeType });
+                    await processRecording(audioBlob);
                 };
                 
-                // Start continuous recording in 2-second chunks
-                startContinuousRecording();
-                
-                updateStatus('Say "Hey Sully" to activate', false, false);
-                document.getElementById('startBtn').disabled = true;
-                document.getElementById('stopBtn').disabled = false;
+                // Start recording
+                mediaRecorder.start();
                 isListening = true;
                 
-                addLog('Recording started - listening for wake word', 'success');
+                // Update UI
+                micButton.classList.add('listening');
+                statusText.innerHTML = 'Listening<span class="loading-dots"></span>';
+                showRipples(true);
+                
+                // Hide previous results
+                document.getElementById('transcriptContainer').classList.remove('visible');
+                document.getElementById('responseContainer').classList.remove('visible');
                 
             } catch (error) {
-                addLog(`Error starting: ${error.message}`, 'error');
-                updateStatus('Failed to start', false, false);
+                console.error('Error starting recording:', error);
+                document.getElementById('statusText').textContent = 'Microphone access denied';
             }
         }
         
-        function startContinuousRecording() {
-            if (!mediaRecorder || mediaRecorder.state === 'recording') return;
-            
-            recordingChunks = [];
-            mediaRecorder.start();
-            
-            if (!wakeWordDetected) {
-                // Before wake word: process in 2-second chunks for detection
-                recordingInterval = setInterval(() => {
-                    if (mediaRecorder && mediaRecorder.state === 'recording' && !wakeWordDetected) {
-                        mediaRecorder.stop();
-                        
-                        // Immediately restart recording for continuous capture
-                        setTimeout(() => {
-                            if (isListening && mediaRecorder && !wakeWordDetected) {
-                                recordingChunks = [];
-                                mediaRecorder.start();
-                            }
-                        }, 100);
-                    }
-                }, 2000); // Process every 2 seconds for wake word
-            }
-        }
-        
-        function startUtteranceRecording() {
-            // Clear any existing interval
-            if (recordingInterval) {
-                clearInterval(recordingInterval);
-                recordingInterval = null;
-            }
-            
-            // Stop current recording if active
-            if (mediaRecorder && mediaRecorder.state === 'recording') {
+        async function stopListening() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
                 mediaRecorder.stop();
             }
             
-            // Start fresh recording for the utterance
-            setTimeout(() => {
-                if (mediaRecorder && isListening) {
-                    recordingChunks = [];
-                    mediaRecorder.start();
-                    addLog('Recording your question...', 'info');
-                    
-                    // Set a maximum recording time of 10 seconds
-                    setTimeout(() => {
-                        if (mediaRecorder && mediaRecorder.state === 'recording' && wakeWordDetected) {
-                            addLog('Maximum recording time reached, processing...', 'info');
-                            mediaRecorder.stop();
-                            wakeWordDetected = false;
-                        }
-                    }, 10000);
-                }
-            }, 200);
+            if (audioStream) {
+                audioStream.getTracks().forEach(track => track.stop());
+                audioStream = null;
+            }
+            
+            isListening = false;
+            
+            // Update UI
+            const micButton = document.getElementById('micButton');
+            micButton.classList.remove('listening');
+            micButton.classList.add('processing');
+            document.getElementById('statusText').innerHTML = 'Processing<span class="loading-dots"></span>';
+            showRipples(false);
         }
         
-        async function processAudioChunk(audioBlob) {
+        async function processRecording(audioBlob) {
             try {
-                // Convert blob to base64
+                // Convert to base64
                 const reader = new FileReader();
                 reader.readAsDataURL(audioBlob);
                 
                 reader.onloadend = async () => {
                     const base64Audio = reader.result.split(',')[1];
                     
-                    // Send to OpenAI Whisper via our API
+                    // Send to server for transcription
                     const response = await fetch('/api/stt', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -470,154 +474,29 @@
                     
                     const data = await response.json();
                     
-                    if (data.wake_word_detected) {
-                        addLog('Wake word detected! Sully is listening...', 'success');
-                        updateStatus('Sully is listening...', true, false);
-                        document.getElementById('transcript').textContent = 'Listening...';
-                        document.getElementById('responseBox').classList.remove('visible');
-                        wakeWordDetected = true;
-                        startUtteranceRecording();
-                    } else if (data.transcript && wakeWordDetected) {
-                        // Accumulate the full transcript
-                        document.getElementById('transcript').textContent = data.transcript;
-                        addLog(`Transcript: ${data.transcript}`, 'info');
+                    if (data.transcript) {
+                        // Show transcript
+                        document.getElementById('transcriptText').textContent = data.transcript;
+                        document.getElementById('transcriptContainer').classList.add('visible');
                         
-                        // Process the complete query
-                        updateStatus('Processing your query...', false, true);
-                        
-                        // Send the query for processing
-                        const queryResponse = await fetch('/api/nl-query', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ query: data.transcript })
-                        });
-                        
-                        const result = await queryResponse.json();
-                        handleQueryResponse(result);
-                        
-                        // Reset for next query
-                        wakeWordDetected = false;
-                        setTimeout(() => startContinuousRecording(), 1000);
+                        // Process query
+                        await processQuery(data.transcript);
+                    } else {
+                        resetUI('No speech detected. Try again.');
                     }
                 };
             } catch (error) {
-                addLog(`Processing error: ${error.message}`, 'error');
+                console.error('Processing error:', error);
+                resetUI('Error processing audio. Please try again.');
             }
         }
         
-        function stopListening() {
-            isListening = false;
-            
-            if (recordingInterval) {
-                clearInterval(recordingInterval);
-                recordingInterval = null;
-            }
-            
-            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-                mediaRecorder.stop();
-                mediaRecorder = null;
-            }
-            
-            if (audioStream) {
-                audioStream.getTracks().forEach(track => track.stop());
-                audioStream = null;
-            }
-            
-            document.getElementById('startBtn').disabled = false;
-            document.getElementById('stopBtn').disabled = true;
-            updateStatus('Stopped', false, false);
-            addLog('Recording stopped', 'info');
-        }
-        
-        async function resetSystem() {
+        async function processQuery(query) {
             try {
-                const response = await fetch('/api/reset', { method: 'POST' });
-                const data = await response.json();
-                
-                addLog('System reset', 'info');
-                updateStatus('Say "Hey Sully" to activate', false, false);
-                document.getElementById('transcript').textContent = 'Waiting for audio input...';
-                
-                // Restart recording if it was active
-                if (isListening) {
-                    stopListening();
-                    setTimeout(() => startListening(), 500);
-                }
-            } catch (error) {
-                addLog(`Reset failed: ${error.message}`, 'error');
-            }
-        }
-        
-        async function testDatabaseConnection() {
-            try {
-                addLog('Testing database connection...', 'info');
-                const response = await fetch('/api/schema');
-                const data = await response.json();
-                if (data.schema) {
-                    addLog(`Database connected! Schema length: ${data.schema.length} chars`, 'success');
-                    console.log('Schema:', data.schema);
-                }
-            } catch (error) {
-                addLog(`Database test failed: ${error.message}`, 'error');
-            }
-        }
-        
-        async function testTTS() {
-            try {
-                const voice = document.getElementById('voiceSelect').value;
-                addLog(`Testing TTS with voice: ${voice}...`, 'info');
-                
-                const response = await fetch('/api/tts', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        text: 'Hello, this is a test of the OpenAI text to speech system.',
-                        voice: voice
-                    })
-                });
-                
-                if (response.ok) {
-                    const audioBlob = await response.blob();
-                    addLog(`TTS successful! Audio size: ${audioBlob.size} bytes`, 'success');
-                    
-                    const audioUrl = URL.createObjectURL(audioBlob);
-                    const audio = new Audio(audioUrl);
-                    audio.play();
-                } else {
-                    addLog('TTS test failed', 'error');
-                }
-            } catch (error) {
-                addLog(`TTS test failed: ${error.message}`, 'error');
-            }
-        }
-        
-        function simulateWakeWord() {
-            addLog('Simulating wake word detection...', 'info');
-            updateStatus('Sully is listening...', true, false);
-            document.getElementById('transcript').textContent = 'Listening...';
-        }
-        
-        async function checkHealth() {
-            try {
-                addLog('Checking system health...', 'info');
-                const response = await fetch('/health');
-                const data = await response.json();
-                addLog(`Health: ${data.status} | STT: ${data.services.stt} | TTS: ${data.services.tts}`, 'success');
-                console.log('Health check:', data);
-            } catch (error) {
-                addLog(`Health check failed: ${error.message}`, 'error');
-            }
-        }
-        
-        async function testQuery(query) {
-            try {
-                addLog(`Testing query: ${query}`, 'info');
-                updateStatus('Processing query...', false, true);
-                
                 const response = await fetch('/api/nl-query', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ query: query })
+                    body: JSON.stringify({ query })
                 });
                 
                 const data = await response.json();
@@ -625,84 +504,93 @@
                 if (data.text_response) {
                     // Show response
                     document.getElementById('responseText').textContent = data.text_response;
-                    document.getElementById('responseBox').classList.add('visible');
-                    addLog(`Response: ${data.text_response}`, 'success');
+                    document.getElementById('responseContainer').classList.add('visible');
                     
-                    // Play audio if available
+                    // Play audio
                     if (data.audio) {
-                        const audioBytes = new Uint8Array(data.audio.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
-                        const audioBlob = new Blob([audioBytes], { type: 'audio/mpeg' });
-                        const audioUrl = URL.createObjectURL(audioBlob);
-                        const audio = new Audio(audioUrl);
-                        audio.play();
+                        playAudioResponse(data.audio);
                     }
                     
-                    // Log confidence
-                    addLog(`Confidence: ${data.confidence}`, 'info');
-                    
-                    // Show SQL if available
-                    if (data.query_result && data.query_result.sql) {
-                        console.log('Generated SQL:', data.query_result.sql);
-                    }
+                    resetUI('Ask another question');
+                } else {
+                    resetUI('No response available');
                 }
-                
-                updateStatus('Query complete', false, false);
                 
             } catch (error) {
-                addLog(`Query test failed: ${error.message}`, 'error');
-                updateStatus('Query failed', false, false);
+                console.error('Query error:', error);
+                resetUI('Error processing query');
             }
         }
         
-        // Handle query response
-        function handleQueryResponse(data) {
-            if (data.text_response) {
-                document.getElementById('responseText').textContent = data.text_response;
-                document.getElementById('responseBox').classList.add('visible');
-                addLog(`Sully says: ${data.text_response}`, 'success');
-                
-                // Play audio response
-                if (data.audio) {
-                    const audioBytes = new Uint8Array(data.audio.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
-                    const audioBlob = new Blob([audioBytes], { type: 'audio/mpeg' });
-                    const audioUrl = URL.createObjectURL(audioBlob);
-                    const audio = new Audio(audioUrl);
-                    audio.play();
+        function playAudioResponse(audioHex) {
+            try {
+                const audioBytes = new Uint8Array(audioHex.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
+                const audioBlob = new Blob([audioBytes], { type: 'audio/mpeg' });
+                const audioUrl = URL.createObjectURL(audioBlob);
+                const audio = new Audio(audioUrl);
+                audio.play();
+            } catch (error) {
+                console.error('Audio playback error:', error);
+            }
+        }
+        
+        function resetUI(message) {
+            const micButton = document.getElementById('micButton');
+            micButton.classList.remove('listening', 'processing');
+            document.getElementById('statusText').textContent = message || 'Click the microphone or say "Hey Sully"';
+            showRipples(false);
+        }
+        
+        function showRipples(show) {
+            const ripples = ['ripple1', 'ripple2', 'ripple3'];
+            ripples.forEach(id => {
+                document.getElementById(id).style.display = show ? 'block' : 'none';
+            });
+        }
+        
+        async function quickQuery(query) {
+            // Show the query in transcript
+            document.getElementById('transcriptText').textContent = query;
+            document.getElementById('transcriptContainer').classList.add('visible');
+            
+            // Update UI to processing
+            const micButton = document.getElementById('micButton');
+            micButton.classList.add('processing');
+            document.getElementById('statusText').innerHTML = 'Processing<span class="loading-dots"></span>';
+            
+            // Process the query
+            await processQuery(query);
+        }
+        
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && !e.repeat) {
+                e.preventDefault();
+                if (!isListening) {
+                    startListening();
                 }
-                
-                updateStatus('Say "Hey Sully" to ask another question', false, false);
             }
-        }
-        
-        // WebSocket message handler for voice responses
-        function handleVoiceResponse(data) {
-            if (data.type === 'response') {
-                document.getElementById('responseText').textContent = data.text;
-                document.getElementById('responseBox').classList.add('visible');
-                addLog(`Sully says: ${data.text}`, 'success');
-                
-                // Play audio response
-                if (data.audio) {
-                    const audioBytes = new Uint8Array(data.audio.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
-                    const audioBlob = new Blob([audioBytes], { type: 'audio/mpeg' });
-                    const audioUrl = URL.createObjectURL(audioBlob);
-                    const audio = new Audio(audioUrl);
-                    audio.play();
-                }
-                
-                updateStatus('Say "Hey Sully" to ask another question', false, false);
-            } else if (data.type === 'processing') {
-                updateStatus('Processing your query...', false, true);
-            }
-        }
-        
-        window.addEventListener('load', () => {
-            addLog('System initialized with OpenAI services', 'success');
         });
         
-        // Cleanup on page unload
-        window.addEventListener('beforeunload', () => {
-            stopListening();
+        document.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (isListening) {
+                    stopListening();
+                }
+            }
+        });
+        
+        // Initialize
+        window.addEventListener('load', () => {
+            console.log('Sully Voice Assistant Ready');
+            
+            // Check for microphone permission
+            navigator.permissions.query({ name: 'microphone' }).then(result => {
+                if (result.state === 'denied') {
+                    document.getElementById('statusText').textContent = 'Microphone access required';
+                }
+            });
         });
     </script>
 </body>

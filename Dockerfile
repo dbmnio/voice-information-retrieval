@@ -18,7 +18,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application files
 COPY main.py .
 COPY index.html .
-COPY "united_airlines_normalized.db" .
+COPY debug.html .
+COPY united_airlines_normalized.db .
 
 # Expose port
 EXPOSE 8000

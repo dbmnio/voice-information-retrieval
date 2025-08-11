@@ -412,6 +412,10 @@ app = FastAPI(lifespan=lifespan)
 async def serve_index():
     return FileResponse("index.html")
 
+@app.get("/debug")
+async def serve_debug():
+    return FileResponse("debug.html")
+
 @app.get("/health")
 async def health_check():
     return {
