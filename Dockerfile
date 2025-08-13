@@ -1,4 +1,4 @@
-# Dockerfile for Airport Operations Voice Agent
+# Dockerfile for Airport Operations Voice Agent (v1.0 API)
 FROM python:3.11-slim
 
 WORKDIR /app

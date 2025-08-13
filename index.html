@@ -342,11 +342,31 @@
                 });
                 
                 room.on('trackSubscribed', (track, publication, participant) => {
-                    console.log('Track subscribed:', track.kind);
+                    console.log('Track subscribed:', track.kind, 'from', participant.identity);
                     if (track.kind === 'audio') {
-                        // Attach audio track to play agent's voice
+                        // For audio tracks, attach and ensure playback
                         const audioElement = track.attach();
+                        audioElement.autoplay = true;
+                        audioElement.controls = false;
                         document.body.appendChild(audioElement);
+                        
+                        // Also try explicit play for browser compatibility
+                        audioElement.play().then(() => {
+                            console.log('Audio playback started for', participant.identity);
+                        }).catch(e => {
+                            console.error('Audio playback failed:', e);
+                            // Show user they need to interact with page
+                            showError('Please click anywhere on the page to enable audio playback');
+                        });
+                    }
+                });
+                
+                room.on('trackPublished', (publication, participant) => {
+                    console.log('Track published:', publication.kind, 'from', participant.identity);
+                    // Only subscribe to agent tracks if not already subscribed
+                    if (participant.identity.includes('agent') && !publication.isSubscribed) {
+                        console.log('Subscribing to agent track...');
+                        publication.setSubscribed(true);
                     }
                 });
                 
@@ -523,6 +543,19 @@
                     }
                 });
             });
+            
+            // Handle browser autoplay policy - enable audio on first user interaction
+            document.addEventListener('click', () => {
+                // Try to play all audio elements that might be blocked
+                const audioElements = document.querySelectorAll('audio');
+                audioElements.forEach(audio => {
+                    if (audio.paused) {
+                        audio.play().then(() => {
+                            console.log('Audio element resumed after user interaction');
+                        }).catch(e => console.log('Audio play failed:', e));
+                    }
+                });
+            }, { once: true });
             
             console.log('Sully Voice Assistant Ready');
         }); // End of DOMContentLoaded

@@ -1,6 +1,6 @@
-# LiveKit Core - let pip resolve compatible versions
-livekit
-livekit-agents
+# LiveKit Core - v1.0 API
+livekit>=0.20.0
+livekit-agents>=0.10.0
 
 # LiveKit Plugins
 livekit-plugins-openai
@@ -19,6 +19,6 @@ livekit-api  # For JWT token generation
 # No need to specify it separately to avoid conflicts
 
 # Utilities
-aiofiles==23.2.1
+aiofiles>=24.0.0
 httpx==0.25.2
 psutil>=5.9.0  # For process monitoring
